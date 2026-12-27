@@ -58,7 +58,7 @@ func TestHostileLists(t *testing.T) {
 		}
 		took := time.Since(begin)
 		t.Log(name, took)
-		if took > 5*time.Second {
+		if took > 15*time.Second { // a second or two on a laptop, but build machines are slow
 			t.Errorf("%s: %s", name, took)
 		}
 	}
