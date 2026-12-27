@@ -23,7 +23,7 @@ Here's a first run with the small [server.py](examples/server.py) from the folde
 
 ```
 $ mcplibrary check -- python3 server.py
-mcplibrary 1.0.1   Postgres Lens 2.1.0   2 tools   120 tokens
+mcplibrary 1.0.2   Postgres Lens 2.1.0   2 tools   120 tokens
 
   Claude directory     2 to fix, 1 to look at
   ChatGPT directory    2 to fix, 1 to improve
