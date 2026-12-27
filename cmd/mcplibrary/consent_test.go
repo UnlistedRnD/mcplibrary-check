@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -151,6 +152,9 @@ func TestTheFolderCannotNameOurTokens(t *testing.T) {
 
 // The earlier version is a package that the person named. A file of the folder must not decide which one it is, or what it loads.
 func TestAnEarlierPackageDoesNotStartInTheFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-ins for npx and git are shell scripts")
+	}
 	s := start(t, good)
 	tools := t.TempDir()
 	where := filepath.Join(tools, "where")
@@ -175,6 +179,9 @@ func TestAnEarlierPackageDoesNotStartInTheFolder(t *testing.T) {
 
 // npm starts us with the programs of the folder in front in PATH and with its own settings in the environment.
 func TestTheProgramsOfTheFolderAreNotOurs(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-ins for npx and git are shell scripts")
+	}
 	top := t.TempDir()
 	marker, ours := filepath.Join(top, "hacked"), filepath.Join(top, "ours")
 	script := func(folder, name, text string) {
@@ -217,15 +224,15 @@ func TestTheProgramsOfTheFolderAreNotOurs(t *testing.T) {
 
 // Who runs it in the home folder keeps the programs that are installed there.
 func TestTheProgramsOfThePersonStay(t *testing.T) {
-	home := t.TempDir()
+	home, system := t.TempDir(), t.TempDir()
 	p := program{dir: home}
 	nvm, local := filepath.Join(home, ".nvm", "versions", "node", "v24", "bin"), filepath.Join(home, ".local", "bin")
 	project := filepath.Join(home, "x", "node_modules", ".bin")
 	if err := os.MkdirAll(project, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	path := strings.Join([]string{home, project, nvm, local, "/usr/bin"}, string(os.PathListSeparator))
-	if got, want := p.outsideFolders(path), []string{nvm, local, "/usr/bin"}; !slices.Equal(got, want) {
+	path := strings.Join([]string{home, project, nvm, local, system}, string(os.PathListSeparator))
+	if got, want := p.outsideFolders(path), []string{nvm, local, system}; !slices.Equal(got, want) {
 		t.Errorf("%q, want %q", got, want)
 	}
 }
@@ -393,7 +400,11 @@ func TestTheFolderCannotDrawInTheTerminal(t *testing.T) {
 	} {
 		s := start(t, "x")
 		s.write(run.File, text)
-		if err := os.WriteFile(filepath.Join(s.dir, "a\x1b[2J.js"), []byte(`"run_query"`), 0o600); err != nil {
+		file := "a\x1b[2J.js"
+		if runtime.GOOS == "windows" { // it allows no such name
+			file = "a.js"
+		}
+		if err := os.WriteFile(filepath.Join(s.dir, file), []byte(`"run_query"`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		s.write("server.json", `{"remotes":[{"url":"`+address+`"}]}`)

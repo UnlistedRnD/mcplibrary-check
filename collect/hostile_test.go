@@ -352,8 +352,8 @@ func TestOldAddressThatBreaksOff(t *testing.T) {
 		panic(http.ErrAbortHandler)
 	}))
 	defer srv.Close()
-	r, err := Run(t.Context(), Input{Endpoint: srv.URL + "/sse?key=abcdef123456"}, Options{AllowLocal: true, Offline: true}, nil)
-	if p := r.Facts.Server.Problem; err != nil || p == "" || strings.Contains(p, "127.0.0.1") || strings.Contains(p, "abcdef") {
+	r, err := Run(t.Context(), Input{Endpoint: srv.URL + "/sse?key=of-the-person"}, Options{AllowLocal: true, Offline: true}, nil)
+	if p := r.Facts.Server.Problem; err != nil || p == "" || strings.Contains(p, "127.0.0.1") || strings.Contains(p, "of-the-person") {
 		t.Errorf("%v %q", err, p)
 	}
 }
