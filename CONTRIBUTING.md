@@ -1,23 +1,63 @@
 # Contributing
 
-A false alarm is worse than a missing check, because people take the program out of their build after the second one.
+Thanks for stopping by! Bug reports, ideas and pull requests are all welcome, and small ones count too. If you're not sure about something, open an issue and ask. You don't need finished code to start a conversation.
 
-**A new rule needs**
+## Good ways to help
 
-- a published source, and the day you read it. `required` only if the page of a directory says so; everything else is `advice` or `look`
-- one server that passes and one that fails, as a test
-- a text that says what to change, not only what is wrong
+- **You got a false alarm.** Please tell us. These reports help the most, because a tool that is wrong once is hard to trust the next time.
+- **We missed a problem.** If a directory refused your server, or it broke for your users and we said nothing, we'd love to add a check for it.
+- **Something is hard to understand.** Clearer words are a real improvement, and an easy first pull request.
 
-New rules begin as advice and are raised in the next main version.
+## Set up
 
-**A new or changed assistant** is a small file in `connect/profiles/` with the source and the day.
+You need Go, and that's all:
 
-**Before you open a pull request**: `go vet ./... && go test ./... && golangci-lint run`. Tests start their own servers. They never talk to somebody else's.
+```sh
+git clone https://github.com/UnlistedRnD/mcplibrary-check
+cd mcplibrary-check
+go test ./...
+```
 
-Sign off each commit (`git commit -s`). With that you state the [Developer Certificate of Origin](https://developercertificate.org). There is no other agreement.
+The tests start their own small servers, so you can run them offline and as often as you like.
 
-The website [mcplibrary.io](https://www.mcplibrary.io/en/audit) runs the same checks from this code. That is what comments mean by "the website".
+## Add or change a check
 
-Where things are: the folder itself holds the checks as pure functions, `rules/` their texts and sources, `collect/` talks to servers, `connect/` plays the sign-in, `compare/` finds what changed, `run/` makes the calls of your own tests, `report/` writes the result, `cmd/mcplibrary/` is the command, `release/` builds the packages.
+Three things make a check easy to accept:
 
-A release: raise `VERSION` in `action.yml`, tag it `vX.Y.Z`, and start the workflow `release` on the tag. It publishes everything and updates the formula for Homebrew.
+1. **A source.** Link the page that asks for it and note the day you read it. If a directory requires it, the check is `required`. Everything else is `advice` or `look`.
+2. **Two examples.** One server that passes and one that fails, as a test.
+3. **A helpful text.** Say what to change, so people can fix it right away.
+
+New checks start as advice. That gives everybody time to get used to them, and we can raise them in the next main version.
+
+Is an assistant missing or out of date? Each one is a small file in `connect/profiles/`, with its source and the day.
+
+## Open a pull request
+
+Run this first, and you'll see the same result as we do:
+
+```sh
+go vet ./... && go test ./... && golangci-lint run
+```
+
+Please sign off your commits with `git commit -s`. It says that you wrote the change and may share it ([Developer Certificate of Origin](https://developercertificate.org)). There's nothing else to sign.
+
+## Find your way around
+
+| Folder | What's in it |
+|---|---|
+| the main folder | The checks, as plain functions |
+| `rules/` | Their texts and sources |
+| `collect/` | Talks to servers |
+| `connect/` | Plays the sign-in |
+| `compare/` | Finds what changed between two versions |
+| `run/` | Runs the calls of your own tests |
+| `report/` | Writes the result |
+| `cmd/mcplibrary/` | The command |
+| `release/` | Builds the packages |
+
+[mcplibrary.io](https://www.mcplibrary.io/en/audit) runs the same checks from this code. That's what comments mean by "the website".
+
+## Release a version
+
+For maintainers: set the new number as `VERSION` in `action.yml`, then push the tag `vX.Y.Z`. The rest happens by itself: GitHub, npm, PyPI, the container image and Homebrew.

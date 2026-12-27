@@ -1,10 +1,10 @@
 # Security
 
-Please report a hole privately, with "Report a vulnerability" in the tab Security of this repository, not in an issue. We answer within three working days and name you in the release unless you do not want that.
+Found a security problem? Thank you for looking! Please tell us in private: open the Security tab of this repository and choose "Report a vulnerability". We answer within three working days, and we're happy to name you in the release if you like.
 
-Supported is the newest version.
+We support the newest version.
 
-What counts in particular: a tested server that reaches the terminal, the files or the environment of the person who tests it; a secret in any output; a tool that is called without an own test; a fork that gets secrets or sends something; a token that goes to another host than its own.
+We care most about these: a tested server that reaches the terminal, the files or the environment of the person who tests it; a secret in any output; a tool that is called without an own test; a fork that gets secrets or sends something; a token that goes to another host than its own.
 
 Known limits:
 

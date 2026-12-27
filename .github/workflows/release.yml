@@ -1,7 +1,8 @@
-# Builds, signs and publishes a version. Only a person can start it, on a tag such as v1.0.0.
+# Builds, signs and publishes a version when a tag such as v1.0.0 is pushed. Only an admin can make such a tag.
 # npm and PyPI trust this workflow, so there is no stored password.
 name: release
 on:
+  push: { tags: ["v*.*.*"] }
   workflow_dispatch:
 permissions:
   contents: read
@@ -92,24 +93,5 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with: { subject-name: ghcr.io/unlistedrnd/mcplibrary-check, subject-digest: "${{ steps.push.outputs.digest }}", push-to-registry: true }
 
-  # brew install unlistedrnd/tap/mcplibrary reads the repository UnlistedRnD/homebrew-tap.
-  homebrew:
-    needs: github
-    runs-on: ubuntu-24.04
-    environment: release
-    permissions: { contents: read }
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: dist, path: dist }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: UnlistedRnD/homebrew-tap, path: tap, ssh-key: "${{ secrets.TAP_DEPLOY_KEY }}" }
-      - name: Put the formula into the tap
-        run: |
-          set -euo pipefail
-          mkdir -p tap/Formula
-          cp dist/mcplibrary.rb tap/Formula/mcplibrary.rb
-          cd tap
-          git add Formula/mcplibrary.rb
-          git diff --cached --quiet && exit 0
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "mcplibrary ${GITHUB_REF_NAME#v}"
-          git push
+  # brew install unlistedrnd/tap/mcplibrary reads UnlistedRnD/homebrew-tap, which takes mcplibrary.rb
+  # from the newest release by itself, so no key to it is stored here.

@@ -1,5 +1,5 @@
 name: A new check
-description: Something that directories refuse or that breaks for users, and that we do not see
+description: A problem that we should find, but don't yet
 title: "New check: "
 labels: [new check]
 body:
@@ -11,7 +11,7 @@ body:
     validations: { required: true }
   - type: input
     id: source
-    attributes: { label: Where is it published?, description: "The address of the page. Without one the check can only be advice." }
+    attributes: { label: "Where is it published?", description: "The address of the page, if there is one. Without it, the check can still be advice." }
   - type: textarea
     id: examples
     attributes: { label: One example that is wrong and one that is right }
