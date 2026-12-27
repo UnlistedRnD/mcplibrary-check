@@ -41,6 +41,9 @@ func TestPackages(t *testing.T) {
 	defer func() { _ = w.Close() }()
 	in := map[string]string{}
 	for _, f := range w.File {
+		if f.Flags&0x8 != 0 || len(f.Extra) > 0 {
+			t.Errorf("PyPI refuses %s: flags %x, extra %x", f.Name, f.Flags, f.Extra)
+		}
 		r, err := f.Open()
 		if err != nil {
 			t.Fatal(err)

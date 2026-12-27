@@ -29,7 +29,7 @@ runs:
     # The release workflow signs what it builds. A file that it did not build is refused.
     - shell: bash
       env:
-        VERSION: 1.0.0
+        VERSION: 1.0.1
         GH_TOKEN: ${{ inputs.token || github.token }}
         SYSTEM: ${{ runner.os }}_${{ runner.arch }}
       run: |

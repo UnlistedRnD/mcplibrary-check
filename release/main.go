@@ -6,6 +6,7 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -14,13 +15,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 )
 
 type platform struct {
@@ -314,13 +315,23 @@ func wheel(p platform, version, name string, program, readme, licence, others []
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
 	for _, f := range append(files, file{info + "RECORD", 0o644, []byte(record.String())}) {
-		h := &zip.FileHeader{Name: f.name, Method: zip.Deflate, Modified: time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)}
+		// Sizes and checksum stand before the contents: PyPI refuses a zip that has them behind ("data descriptor").
+		var packed bytes.Buffer
+		c, _ := flate.NewWriter(&packed, flate.DefaultCompression) // fails only for an unknown level
+		if _, err := c.Write(f.body); err != nil {
+			return err
+		}
+		if err := c.Close(); err != nil {
+			return err
+		}
+		h := &zip.FileHeader{Name: f.name, Method: zip.Deflate, ModifiedDate: 1<<5 | 1, CRC32: crc32.ChecksumIEEE(f.body), //nolint:staticcheck // 1 January 1980; CreateRaw does not read Modified
+			CompressedSize64: uint64(packed.Len()), UncompressedSize64: uint64(len(f.body))} //nolint:gosec // lengths
 		h.SetMode(os.FileMode(f.mode)) //nolint:gosec // small constants
-		w, err := z.CreateHeader(h)
+		w, err := z.CreateRaw(h)
 		if err != nil {
 			return err
 		}
-		if _, err := w.Write(f.body); err != nil {
+		if _, err := w.Write(packed.Bytes()); err != nil {
 			return err
 		}
 	}
