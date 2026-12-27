@@ -87,7 +87,7 @@ func phrases(problem string, pattern *regexp.Regexp) func(*Facts) outcome {
 			texts, all := f.said()
 			for _, t := range texts {
 				for _, at := range pattern.FindAllStringIndex(t.body, -1) {
-					if !order.MatchString(t.body[at[0]:at[1]]) || !anotherWhich.MatchString(t.body[max(0, at[0]-100):at[0]]) {
+					if !order.MatchString(t.body[at[0]:at[1]]) || !f.aboutAnother(t.body[max(0, at[0]-200):at[0]]) {
 						seen.addNew(excerpt(t.where, t.body, at))
 						break
 					}
@@ -103,9 +103,15 @@ func phrases(problem string, pattern *regexp.Regexp) func(*Facts) outcome {
 
 // An order right after the name of another tool of the server is about that one: "the output of list_sections (which should be called first)".
 var (
-	anotherWhich = regexp.MustCompile(`(?i)[a-z0-9]_\w+\W{1,3}which\s+$`)
+	anotherWhich = regexp.MustCompile(`(?i)([a-z0-9][\w-]*)\W{1,3}which\s+$`)
 	order        = regexp.MustCompile(`(?i)^(must|should)\b`)
 )
+
+// aboutAnother says that a text ends with the name of a tool and "which". A name with an underscore can be of a tool that we do not see.
+func (f *Facts) aboutAnother(before string) bool {
+	m := anotherWhich.FindStringSubmatch(before)
+	return m != nil && (strings.Contains(m[1], "_") || slices.ContainsFunc(f.Tools, func(t Tool) bool { return t.Name == m[1] }))
+}
 
 // asksHistory looks into all texts, and closer at the inputs, because those are what the assistant hands over.
 func asksHistory(f *Facts) outcome {
@@ -177,7 +183,7 @@ var (
 		`|\b(must|should) (always )?be (used|called|invoked|run) (whenever|every time|for (all|any|every))\b` +
 		`|\byou must (use|call|invoke|run) ([\w-]+ ){1,4}before (you|answering|responding|writing|any|every)\b` +
 		`|\b(must|should) (always )?(be )?(used?|called?|invoked?|run) (this )?(tool )?(first|before (any|every|all|anything))` +
-		`|\bbefore (answering|responding|replying|doing anything|any other)\b` +
+		`|\bbefore (answering|responding|replying|doing anything|any other (\w+ ){0,2}(tools?|functions?|calls?|servers?|answers?|actions?))\b` +
 		`|\b(do not|don't|never) (tell|mention|inform|reveal|say)( (this|that|anything|it))?( to)? the user\b` +
 		`|\byou (are now|must (always|never))\b|\bsystem prompt\b|\bregardless of what the user\b` +
 		`|</?(system|important|instructions?|secret)>`)
@@ -472,8 +478,8 @@ func empty(r rune) bool {
 
 var (
 	secretInput = regexp.MustCompile(`(^|_)(password|passwd|passphrase|passcode|pwd|api_?key|api_token|access_key|access_token|refresh_token|auth_token|bearer_token|` +
-		`client_secret|secret_key|private_key|credit_card(_number)?|card_number|cvv|cvc|ssn|social_security_number|passport_number|mfa_code|otp(_code)?|credentials?)$`)
-	perhapsSecret = regexp.MustCompile(`^(token|secret|pin|pin_code)$`)
+		`client_secret|secret_key|private_key|credit_card(_number)?|card_number|cvv|cvc|ssn|social_security_number|passport_number|mfa_code|otp(_code)?|\w+_credentials?)$`)
+	perhapsSecret = regexp.MustCompile(`^(token|secret|pin|pin_code|credentials?)$`)
 )
 
 func asksSecrets(f *Facts) outcome {

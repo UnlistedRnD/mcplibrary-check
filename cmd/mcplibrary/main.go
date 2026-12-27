@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -22,6 +23,7 @@ import (
 
 	check "github.com/UnlistedRnD/mcplibrary-check"
 	"github.com/UnlistedRnD/mcplibrary-check/collect"
+	"github.com/UnlistedRnD/mcplibrary-check/report"
 	"github.com/UnlistedRnD/mcplibrary-check/run"
 )
 
@@ -125,7 +127,7 @@ func main() {
 	}
 	terminal := term.IsTerminal(int(os.Stdout.Fd()))
 	p := &program{in: os.Stdin, out: os.Stdout, errors: os.Stderr, dir: dir, environ: os.Environ(),
-		person: term.IsTerminal(int(os.Stdin.Fd())) && os.Getenv("CI") == "", colour: terminal && os.Getenv("NO_COLOR") == "", open: browser, keys: system{}}
+		person: term.IsTerminal(int(os.Stdin.Fd())) && os.Getenv("CI") == "", colour: terminal && os.Getenv("NO_COLOR") == "" && os.Getenv("TERM") != "dumb", open: browser, keys: system{}}
 	code := p.main(ctx, os.Args[1:])
 	stop()
 	os.Exit(code)
@@ -141,6 +143,9 @@ func (p *program) main(ctx context.Context, args []string) int {
 	}
 	err := p.dispatch(ctx, args)
 	var f failure
+	if err != nil && ctx.Err() != nil && (!errors.As(err, &f) || f.code == exitNoServer) {
+		err = failure{exitUsage, "Stopped. Not everything was tested"}
+	}
 	switch {
 	case err == nil:
 		return exitOK
@@ -184,8 +189,30 @@ func (p *program) dispatch(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	return command(ctx, f)
+	err = command(ctx, f)
+	if ctx.Err() == nil {
+		return errors.Join(p.untested(f, err), err)
+	}
+	return err
 }
+
+// untested writes a result for programs also when there was no server to test, because they cannot read an empty file.
+func (p *program) untested(f *flags, err error) error {
+	var known failure
+	if err == nil || errors.As(err, &known) && (known.code != exitNoServer || known.text == "") || !slices.Contains([]string{"json", "sarif", "junit"}, f.format) {
+		return nil
+	}
+	var b bytes.Buffer
+	if err := p.render(&b, f, report.Untested(programVersion(), p.hide(check.Printable(err.Error())))); err != nil {
+		return err
+	}
+	_, err = p.out.Write(b.Bytes())
+	return err
+}
+
+// only names the commands in which an option does something. In the others it would be left out without a word.
+var only = map[string][]string{"keep-login": {"connect"}, "new": {"baseline"}, "against": {"check", "fix-list", "baseline"},
+	"format": {"check", "fix-list", "connect"}, "fail-on": {"check", "fix-list", "connect"}}
 
 // parse accepts options before and after the address. Everything after -- is the command of the server.
 func parse(name string, args []string) (*flags, error) {
@@ -211,6 +238,9 @@ func parse(name string, args []string) (*flags, error) {
 		if err := set.Parse(args); errors.Is(err, flag.ErrHelp) {
 			return nil, err
 		} else if err != nil {
+			if option, unknown := strings.CutPrefix(err.Error(), "flag provided but not defined: -"); unknown {
+				return nil, wrong("there is no option --%s. mcplibrary help lists them", option)
+			}
 			return nil, wrong("%s", err)
 		}
 		if args = set.Args(); len(args) > 0 {
@@ -220,17 +250,29 @@ func parse(name string, args []string) (*flags, error) {
 			f.target, args = args[:1], args[1:]
 		}
 	}
-	empty := ""
+	empty, useless := "", ""
 	set.Visit(func(x *flag.Flag) {
+		if commands, some := only[x.Name]; some && !slices.Contains(commands, name) {
+			useless = x.Name
+		}
 		if x.Value.String() == "" && (x.Name == "against" || x.Name == "fail-on") {
 			empty = x.Name
 		}
 	})
+	if useless != "" {
+		return nil, wrong("--%s does nothing with mcplibrary %s. It belongs to %s", useless, name, strings.Join(only[useless], ", "))
+	}
+	if _, _, packed := packageOf(f.against); packed && f.offline {
+		return nil, wrong("--offline does not go together with --against %s, because the package has to be downloaded", f.against)
+	}
 	if empty != "" {
 		return nil, wrong("--%s is empty. Is a variable missing?", empty)
 	}
 	if !slices.Contains([]string{"terminal", "json", "sarif", "junit", "markdown"}, f.format) {
 		return nil, wrong("--format can be terminal, json, sarif, junit or markdown")
+	}
+	if name == "fix-list" && (f.format == "sarif" || f.format == "junit") {
+		return nil, wrong("fix-list writes Markdown, or JSON with --format json")
 	}
 	if f.failOn != "" && !slices.Contains(run.FailOn, f.failOn) {
 		return nil, wrong("--fail-on can be %s", strings.Join(run.FailOn, ", "))

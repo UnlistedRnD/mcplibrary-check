@@ -2,7 +2,4 @@ blank_issues_enabled: true
 contact_links:
   - name: A security problem
     url: https://github.com/UnlistedRnD/mcplibrary-check/security/advisories/new
-    about: Thank you for telling us in private first.
-  - name: What a finding means
-    url: https://www.mcplibrary.io/en/audit#checks
-    about: Every check has a page with the reason and the fix.
+    about: Please tell us in private first. We have no bug bounty program.

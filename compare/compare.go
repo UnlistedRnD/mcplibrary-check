@@ -863,6 +863,9 @@ func kindOf(v any) string {
 
 func (w walk) types(a, b object, path string) {
 	was, is := w.kinds(w.old, a, !w.output, map[string]bool{}), w.kinds(w.new, b, w.output, map[string]bool{})
+	if path == "" { // the definition of a tool is always one of an object, also when it does not say so
+		was, is = orObject(was), orObject(is)
+	}
 	from, to := was, is
 	if w.output {
 		from, to = is, was // whoever reads the answer must still understand everything that can come
@@ -873,6 +876,13 @@ func (w walk) types(a, b object, path string) {
 	if from == nil || slices.ContainsFunc(from, func(t string) bool { return !takes(to, t) }) {
 		w.add(Breaking, "type_changed", w.tool, "%s was %s and is %s now", w.at(path), any1(was), any1(is))
 	}
+}
+
+func orObject(kinds []string) []string {
+	if kinds == nil {
+		return []string{"object"}
+	}
+	return kinds
 }
 
 func (w walk) at(path string) string {
@@ -1059,12 +1069,15 @@ type edge struct {
 	shown any
 }
 
+// noLimit is the largest whole number of JavaScript. Libraries such as Zod write it, and its negative, when there is no limit.
+var noLimit = big.NewRat(1<<53-1, 1)
+
 // edgeOf returns the tighter one of both ways to write an end. For whole numbers, below 51 is the same as at most 50.
 func edgeOf(o object, name, open string, upper bool) (e edge) {
 	whole := o["type"] == "integer"
 	for _, n := range []string{name, open} {
 		v, ok := number(o[n])
-		if !ok {
+		if !ok || upper && v.Cmp(noLimit) >= 0 || !upper && v.Cmp(new(big.Rat).Neg(noLimit)) <= 0 {
 			continue
 		}
 		one := edge{v, n == open, n, o[n]}

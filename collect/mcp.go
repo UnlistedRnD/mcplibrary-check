@@ -51,6 +51,7 @@ type rpcError struct {
 	Code    int             `json:"code"`
 	Message string          `json:"message"`
 	Data    json.RawMessage `json:"data"`
+	named   bool            // the answer says that it is JSON-RPC, so it is not the error of any other API
 }
 
 // reply is the answer to one message. rpc says that it was a JSON-RPC response.
@@ -78,6 +79,7 @@ func parseMessage(data []byte) (result json.RawMessage, failure *rpcError, ok bo
 	var m struct {
 		Result json.RawMessage `json:"result"`
 		Error  *rpcError       `json:"error"`
+		Named  string          `json:"jsonrpc"`
 	}
 	if strings.HasPrefix(strings.TrimSpace(string(data[:min(len(data), 100)])), "[") {
 		var first json.RawMessage // the others could be millions of tiny ones
@@ -89,6 +91,9 @@ func parseMessage(data []byte) (result json.RawMessage, failure *rpcError, ok bo
 	}
 	if check.Unmarshal(data, &m) != nil || m.Result == nil && m.Error == nil {
 		return nil, nil, false
+	}
+	if m.Error != nil {
+		m.Error.named = m.Named == "2.0"
 	}
 	return m.Result, m.Error, true
 }
@@ -269,6 +274,9 @@ func (s *session) open(ctx context.Context) (info, reply, error) {
 	}
 	if !r.ok() && !r.rpc && slices.Contains([]int{http.StatusBadRequest, http.StatusNotFound, http.StatusMethodNotAllowed}, r.status) {
 		if s.old, err = openOld(ctx, s.c, s.endpoint, s.header(initialize, nil)); err != nil {
+			if r.status == http.StatusMethodNotAllowed && len(r.body) == 0 {
+				r.body = []byte(problem(err))
+			}
 			return info{}, r, nil
 		}
 		if r, err = s.call(ctx, initialize, nil); err != nil {
@@ -348,12 +356,24 @@ func (s *session) legacyInfo(r reply) info {
 	switch {
 	case !slices.Contains(released, v.ProtocolVersion):
 		s.wrong = "we asked for the protocol version " + legacyVersion + ", the answer names " + check.Clean(cmp.Or(v.ProtocolVersion, "none"), 60)
-	case v.ServerInfo.Name == "" || v.ServerInfo.Version == "":
+	case !named(r.result): // an empty text is fine for the official clients
 		s.wrong = "the answer to initialize has no serverInfo with name and version"
 	}
 	i.versions = []string{v.ProtocolVersion}
 	s.version = v.ProtocolVersion
 	return i
+}
+
+// named says that serverInfo has a name and a version, as the official clients ask for.
+func named(result json.RawMessage) bool {
+	var v struct {
+		ServerInfo map[string]json.RawMessage `json:"serverInfo"`
+	}
+	_ = check.Unmarshal(result, &v)
+	return !slices.ContainsFunc([]string{"name", "version"}, func(field string) bool {
+		var s *string
+		return check.Unmarshal(v.ServerInfo[field], &s) != nil || s == nil
+	})
 }
 
 // list reads the tool list page by page. It stops where check.ParseTools would stop in one long page.
@@ -466,16 +486,18 @@ func openOld(ctx context.Context, c *client, endpoint string, header http.Header
 		cancel()
 		return nil, err
 	}
+	kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if resp.StatusCode != http.StatusOK || kind != "text/event-stream" {
+		_ = resp.Body.Close()
+		cancel()
+		return nil, fmt.Errorf("a GET request gets HTTP status %d and no event stream", resp.StatusCode)
+	}
 	o := &oldStream{replies: make(chan reply), close: cancel}
 	address := make(chan string)
 	go func() {
 		defer func() { _ = resp.Body.Close() }()
 		defer close(o.replies)
 		defer close(address)
-		kind, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
-		if resp.StatusCode != http.StatusOK || kind != "text/event-stream" {
-			return
-		}
 		o.err = events(resp.Body, c.limits.body, func(name, data string) bool {
 			if name == "endpoint" {
 				select {

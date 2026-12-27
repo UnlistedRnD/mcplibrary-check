@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	check "github.com/UnlistedRnD/mcplibrary-check"
 	"github.com/UnlistedRnD/mcplibrary-check/collect"
 	"github.com/UnlistedRnD/mcplibrary-check/rules/program"
 )
@@ -227,6 +228,9 @@ func (f *fake) registerClient(w http.ResponseWriter, r *http.Request) {
 		return
 	case f.fault == "closed" && strings.Contains(redirects, "localhost:3118"):
 		w.WriteHeader(http.StatusForbidden)
+		return
+	case f.fault == "bare unknown" && strings.Contains(redirects, "127.0.0.1"), f.fault == "open" && !strings.Contains(redirects, "127.0.0.1"):
+		reply(w, 400, map[string]any{"error": "invalid_redirect_uri"})
 		return
 	case f.fault == "chatgpt unknown" && strings.Contains(redirects, "chatgpt.com"):
 		reply(w, 400, map[string]any{"error": "invalid_redirect_uri"})
@@ -492,6 +496,31 @@ func TestFaults(t *testing.T) {
 				t.Errorf("stopped: %v", stops)
 			}
 		})
+	}
+}
+
+// What stops nobody must not stop a build.
+func TestFaultsThatAreOnlyAdvice(t *testing.T) {
+	_, r, err := play(t, "bare unknown")
+	if err != nil || len(r.Faults) != 1 || !r.Faults[0].Advice || !r.Assistants[0].Works || r.Assistants[4].Works {
+		t.Errorf("%v %+v", err, r)
+	}
+	f := newFake(t, "open")
+	endpoint := f.URL + "/mcp"
+	opts := collect.Options{AllowLocal: true, Offline: true, Project: &collect.Project{}}
+	audit, err := collect.Run(t.Context(), collect.Input{Endpoint: endpoint}, opts, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts := audit.Facts
+	facts.Auth.Asked, facts.Server.Listed = false, true // as a server that lists its tools for everybody
+	r = Before(t.Context(), collect.NewWeb(endpoint, opts), &facts, nil)
+	if len(r.Faults) == 0 || slices.ContainsFunc(r.Faults, func(x Fault) bool { return !x.Advice }) || slices.ContainsFunc(r.Assistants, func(a Assistant) bool { return !a.Works }) {
+		t.Errorf("%+v", r)
+	}
+	r = Before(t.Context(), collect.NewWeb(endpoint, opts), &audit.Facts, []check.Finding{{Code: "resource_exact", Result: check.Fix}})
+	if r.Assistants[0].Failed != "resource_exact" || r.Assistants[3].Failed != "" || r.Assistants[3].Reason != "not_published" {
+		t.Errorf("%+v", r.Assistants)
 	}
 }
 

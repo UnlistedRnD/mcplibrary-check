@@ -77,10 +77,18 @@ func (r *Report) SARIF(w io.Writer, anywhere string) error {
 			results = append(results, x)
 		}
 	}
-	driver := map[string]any{"name": "MCP Library Check", "version": r.Program, "informationUri": "https://github.com/UnlistedRnD/mcplibrary-check",
-		"rules": slices.SortedFunc(maps.Values(rulesOf), func(a, b sarifRule) int { return strings.Compare(a.ID, b.ID) })}
-	return indent(w, map[string]any{"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0",
-		"runs": []any{map[string]any{"tool": map[string]any{"driver": driver}, "results": results}}})
+	known := append([]sarifRule{}, slices.SortedFunc(maps.Values(rulesOf), func(a, b sarifRule) int { return strings.Compare(a.ID, b.ID) })...) // never null
+	driver := map[string]any{"name": "MCP Library Check", "version": r.Program, "informationUri": home,
+		"rules": known}
+	one := map[string]any{"tool": map[string]any{"driver": driver}, "results": results}
+	if r.Missing != nil {
+		notes := []any{}
+		for _, m := range r.Missing {
+			notes = append(notes, map[string]any{"level": "error", "message": message{noLinks(m)}})
+		}
+		one["invocations"] = []any{map[string]any{"executionSuccessful": false, "toolExecutionNotifications": notes}}
+	}
+	return indent(w, map[string]any{"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": []any{one}})
 }
 
 // noLinks breaks [text](address), which a viewer of SARIF may show as a link. A name of the server stands in it.
@@ -113,7 +121,7 @@ func (r *Report) JUnit(w io.Writer) error {
 	for _, f := range r.Findings {
 		c := junitCase{Class: "mcplibrary." + f.Group, Name: f.Code}
 		lines := append([]string{f.Text}, places(f, true)...)
-		text := strings.Join(append(lines, f.Fix, f.Link), "\n")
+		text := strings.Join(append(lines, f.Fix, f.Why, f.Link), "\n")
 		if r.Fails(f) {
 			c.Failure = &struct {
 				Message string `xml:"message,attr"`

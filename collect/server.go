@@ -94,6 +94,7 @@ func (a *audit) list(ctx context.Context, main *session, i info, r reply, start 
 	f, s := &a.facts, &a.facts.Server
 	s.Problem, s.ListReason = "", ""
 	s.Speaks = r.ok()
+	s.Failed = r.err != nil && r.err.named && r.err.Code != -32601 && r.status != http.StatusForbidden
 	if s.Speaks {
 		var err error
 		if f.Tools, f.MoreTools, r, err = main.list(ctx); err != nil {

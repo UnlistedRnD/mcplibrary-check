@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +36,9 @@ const (
 
 // startTime is how long a server may need for its first answer. Its package may have to be downloaded.
 var startTime = 2 * time.Minute
+
+// quietTime is how long nothing is said about waiting for it.
+const quietTime = 5 * time.Second
 
 // ErrEnded means that a local server ended before it answered.
 var ErrEnded = errors.New("the server ended")
@@ -274,12 +279,24 @@ func (t *tail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// last returns the last lines without keys and control characters.
+var (
+	// stack are lines that say where an error happened, not what: "    at Module._load (node:internal:1)", "}", "Node.js v24.1.0".
+	stack    = regexp.MustCompile(`^(\s+at .*|Node\.js v[\d.]+|[\s^~{}\]]*)$`)
+	mistaken = regexp.MustCompile(`(?i)^\s*\S*(error|exception|panic)\b.*:`)
+)
+
+// last returns the last error with the two lines after it, or else the last lines, without keys and control characters.
 func (t *tail) last() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	lines := strings.Split(strings.TrimSpace(string(t.kept)), "\n")
-	return check.Clean(strings.Join(lines[max(0, len(lines)-3):], " "), 600)
+	lines := slices.DeleteFunc(strings.Split(strings.ReplaceAll(string(t.kept), "\r", ""), "\n"), stack.MatchString)
+	from := max(0, len(lines)-3)
+	for i, line := range lines {
+		if mistaken.MatchString(line) {
+			from = i
+		}
+	}
+	return check.Clean(strings.Join(lines[from:min(len(lines), from+3)], " "), 600)
 }
 
 // openPipe begins with the handshake, because older servers do not answer anything before it. A server that knows only the
@@ -296,10 +313,11 @@ func (s *session) openPipe(ctx context.Context) (info, reply, error) {
 		return i, r, nil
 	}
 	s.modern, s.version = true, modernVersion
-	if r, err = s.call(ctx, discover, nil); err != nil || !r.ok() {
-		return info{}, r, err
+	newest, err := s.call(ctx, discover, nil)
+	if err != nil || !newest.ok() {
+		return info{}, r, ctx.Err() // the first refusal says what is wrong
 	}
-	return s.modernInfo(r, supported(r)), r, nil
+	return s.modernInfo(newest, supported(newest)), newest, nil
 }
 
 func (s *session) first(ctx context.Context) (reply, error) {
@@ -319,9 +337,18 @@ func (a *audit) local(ctx context.Context) {
 		return
 	}
 	main := &session{c: a.c, name: ourName, pipe: p}
+	waiting := func() {}
+	if a.opts.Waiting != nil {
+		waiting = a.opts.Waiting
+	}
+	timer := time.AfterFunc(quietTime, waiting)
 	i, r, err := main.open(ctx)
+	timer.Stop()
 	f.Start.Done, f.Start.Took = err == nil, a.c.now().Sub(begin)
 	switch {
+	case errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil:
+		s.Reason, s.Problem = "not_started", fmt.Sprintf("no answer within %.0f minutes. Does this command start a server that talks over standard input and output? "+
+			"For an HTTP server, start it yourself and run mcplibrary check http://localhost:PORT/mcp", startTime.Minutes())
 	case err != nil:
 		s.Reason, s.Problem = "not_started", problem(err)
 	default:

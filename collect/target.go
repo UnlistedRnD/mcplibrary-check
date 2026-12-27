@@ -90,7 +90,8 @@ func packageName(s string) (registry, name, wanted string, ok bool) {
 	return registry, name, wanted, ok
 }
 
-func localEndpoint(endpoint string) bool {
+// LocalEndpoint says that an address is on this computer.
+func LocalEndpoint(endpoint string) bool {
 	u, err := url.Parse(endpoint)
 	return err == nil && loopback(u.Hostname())
 }

@@ -61,6 +61,8 @@ type Options struct {
 	Offline bool
 	// OwnName leaves out the check that asks a second time under the name of an assistant.
 	OwnName bool
+	// Waiting is called when a local server has not answered for a while.
+	Waiting func()
 
 	limits  limits
 	rootCAs *x509.CertPool
@@ -106,7 +108,7 @@ func Run(ctx context.Context, in Input, opts Options, found func(check.Finding))
 	if in.Endpoint == "" && in.Repository == "" && in.Package == "" && opts.Command == nil {
 		return Report{}, ErrNothingToCheck
 	}
-	a := &audit{input: in, opts: opts, found: found, c: newClient(opts, opts.AllowLocal && localEndpoint(in.Endpoint))}
+	a := &audit{input: in, opts: opts, found: found, c: newClient(opts, opts.AllowLocal && LocalEndpoint(in.Endpoint))}
 	defer a.c.close()
 	ctx, cancel := context.WithTimeout(ctx, a.c.limits.audit)
 	defer cancel()

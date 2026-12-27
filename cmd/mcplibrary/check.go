@@ -60,6 +60,7 @@ type visit struct {
 
 func (p *program) visit(ctx context.Context, f *flags, t target, login, token string) (*visit, error) {
 	v := &visit{target: t, login: login, token: token, opts: p.options}
+	v.opts.Waiting = func() { p.say("Waiting for the first answer of the server (up to 2 minutes) ...") }
 	v.opts.AllowLocal, v.opts.Command, v.opts.AccessToken = true, t.command, token
 	v.opts.Prompts, v.opts.Offline, v.opts.GitHubToken = true, f.offline, p.getenv("GITHUB_TOKEN")
 	if t.folder {
@@ -73,10 +74,13 @@ func (p *program) visit(ctx context.Context, f *flags, t target, login, token st
 		return nil, err
 	}
 	v.facts, v.found = r.Facts, r.Findings
+	if why := v.unread(); why != "" {
+		return nil, failed(exitNoServer, "%s", why)
+	}
 	if s := v.facts.Server; s.Reason != "" && !v.listed() {
-		why := s.CertificateError
-		if why == "" {
-			why = s.Problem
+		why := s.Problem
+		if s.CertificateError != "" {
+			why = "The certificate is " + s.CertificateError
 		}
 		if why == "" {
 			why = rules.Reasons[s.Reason]
@@ -84,6 +88,9 @@ func (p *program) visit(ctx context.Context, f *flags, t target, login, token st
 		what := "The server could not be reached"
 		if t.command != nil {
 			what = "The server could not be started"
+			if a := t.command.Args; len(a) == 1 && strings.Contains(a[0], " ") {
+				why += ". Write the command without quotes around all of it"
+			}
 		}
 		return nil, failed(exitNoServer, "%s: %s\n%s", what, check.Clean(t.String(), 300), check.Clean(why, 600))
 	}
@@ -95,6 +102,38 @@ func (p *program) visit(ctx context.Context, f *flags, t target, login, token st
 	}
 	v.quiet()
 	return v, nil
+}
+
+// unread says why nothing at all is known about a package or repository. Then no finding would be true.
+func (v *visit) unread() string {
+	in, f := v.target.input, &v.facts
+	registry, name, _ := strings.Cut(in.Package, ":")
+	place := map[string]string{"npm": "npm", "pypi": "PyPI"}[registry]
+	switch {
+	case in.Package != "" && !f.Package.Found && f.Package.Reason != "":
+		return fmt.Sprintf("The package could not be read from %s. %s", place, reasonText(f.Package.Reason, false))
+	case in.Package != "" && !f.Package.Found:
+		return fmt.Sprintf("There is no package %s at %s", name, place)
+	case in.Repository == "" || f.Repo.Found || f.Package.Found || f.Files.Readme != "" || f.Files.ServerJSON != nil || f.Files.Manifest != nil || f.Files.Names != nil:
+		return ""
+	case f.Repo.Reason != "":
+		return "The repository could not be read from GitHub. " + reasonText(f.Repo.Reason, false)
+	}
+	return "There is no public repository at " + in.Repository
+}
+
+// onlyRead says why there are no tools of something that is published and names no remote server.
+func (v *visit) onlyRead() string {
+	registry, name, _ := strings.Cut(v.target.input.Package, ":")
+	switch {
+	case v.facts.Endpoint != "" || v.target.command != nil:
+		return ""
+	case registry == "npm":
+		return "A package is only read, never started. To test its tools: mcplibrary check -- npx -y " + name
+	case registry == "pypi":
+		return "A package is only read, never started. To test its tools: mcplibrary check -- uvx " + name
+	}
+	return "A repository is only read, never started. To test its tools, run mcplibrary check in a clone of it"
 }
 
 func (v *visit) listed() bool { return v.facts.ToolsReason == "" }
@@ -111,6 +150,8 @@ func (v *visit) missing() []string {
 		return []string{"The server does not accept the token" + forLogin(v.login) + ", so nothing after the sign-in was tested."}
 	case v.facts.Auth.Asked:
 		return nil
+	case v.onlyRead() != "":
+		return []string{v.onlyRead()}
 	}
 	return []string{"The tools were not seen. " + reasonText(cmp.Or(v.facts.Server.ListReason, v.facts.ToolsReason), false)}
 }
@@ -124,11 +165,7 @@ func forLogin(login string) string {
 
 // quiet takes back what is true for a server on the network, but says nothing about one that runs here.
 func (v *visit) quiet() {
-	local := false
-	if u, err := url.Parse(v.facts.Endpoint); err == nil && v.facts.Endpoint != "" {
-		host := u.Hostname()
-		local = host == "localhost" || strings.HasPrefix(host, "127.") || host == "::1"
-	}
+	local := collect.LocalEndpoint(v.facts.Endpoint)
 	for i := range v.found {
 		x := &v.found[i]
 		reason := ""
@@ -147,8 +184,11 @@ func (v *visit) quiet() {
 }
 
 func (v *visit) snapshot(hide func(string) string) (compare.Snapshot, error) {
+	if !v.listed() && v.onlyRead() != "" {
+		return compare.Snapshot{}, failure{exitNoServer, v.onlyRead()}
+	}
 	if !v.listed() {
-		return compare.Snapshot{}, failure{exitNoServer, "The server did not list its tools. " + reasonText(v.facts.ToolsReason, v.facts.Auth.Asked)}
+		return compare.Snapshot{}, failure{exitNoServer, "The tools were not seen. " + reasonText(v.facts.ToolsReason, v.facts.Auth.Asked)}
 	}
 	if v.facts.MoreTools {
 		return compare.Snapshot{}, failure{exitNoServer, "The tool list was not read to its end, so nothing was written or compared"}
@@ -256,7 +296,11 @@ func (p *program) full(ctx context.Context, f *flags, c run.Config, t target) (*
 	all.Finish()
 	if t.folder {
 		if root, err := os.OpenRoot(p.dir); err == nil {
-			all.Locate(root.FS())
+			var command []string
+			if t.command != nil {
+				command = t.command.Args
+			}
+			all.Locate(root.FS(), command...)
 			_ = root.Close()
 		}
 	}
@@ -418,6 +462,11 @@ func (p *program) compare(ctx context.Context, f *flags, c run.Config, v *visit,
 	}
 	changes := compare.Compare(ctx, before, now)
 	r.AddChanges(changes)
+	for i := range r.Findings {
+		if x := &r.Findings[i]; x.Kind == report.Breaking && f.against == "" {
+			x.Fix += " If it is wanted, run mcplibrary snapshot and commit the file."
+		}
+	}
 	if names := changes.Partly; names != nil {
 		more := ""
 		if len(names) > 5 {
@@ -667,6 +716,10 @@ func (p *program) init(ctx context.Context, f *flags) error {
 	if err := p.save(run.File, run.Propose(s.List())); err != nil {
 		return err
 	}
+	if !slices.ContainsFunc(s.List(), check.Tool.OnlyReads) {
+		p.say("%s is written, without proposals for your own tests, because no tool says that it only reads. Set readOnlyHint, delete the file and run init again.", run.File)
+		return nil
+	}
 	p.say("%s holds proposals for your own tests. All are switched off until you have read them.", run.File)
 	return nil
 }
@@ -691,6 +744,21 @@ func (p *program) write(f *flags, r *report.Report) error {
 
 func (p *program) render(b *bytes.Buffer, f *flags, r *report.Report) error {
 	again := "mcplibrary check"
+	if f.name == "connect" {
+		again = "mcplibrary connect"
+	}
+	command := again
+	for _, option := range []struct{ name, value string }{{"--against", f.against}, {"--fail-on", f.failOn}, {"--send", strings.Join(f.send, ",")}} {
+		if option.value != "" {
+			again += " " + option.name + " " + quoted(check.Clean(option.value, 1000))
+		}
+	}
+	if f.offline && f.name != "connect" { // which asks nobody else anyway
+		again += " --offline"
+	}
+	if f.yes {
+		again += " --yes"
+	}
 	switch {
 	case f.command:
 		for i, a := range append([]string{"--"}, f.target...) {
@@ -722,7 +790,7 @@ func (p *program) render(b *bytes.Buffer, f *flags, r *report.Report) error {
 		r.Markdown(b)
 		return nil
 	}
-	r.Terminal(b, report.Style{Colour: p.colour, Verbose: f.verbose, Again: strings.Replace(again, "check", "check --verbose", 1)})
+	r.Terminal(b, report.Style{Colour: p.colour, Verbose: f.verbose, Again: command + " --verbose" + strings.TrimPrefix(again, command)})
 	return nil
 }
 
@@ -779,6 +847,7 @@ func (p *program) connect(ctx context.Context, f *flags) error {
 	}), c.Targets, c.FailOn)
 	signIn := connect.Before(ctx, web, &v.facts, v.found)
 	signIn.Alone = true
+	r.Server.Address = check.Clean(t.input.Endpoint, 300)
 	if !v.facts.TokenRefused || !p.person { // a new sign-in may follow
 		r.Missing = v.missing()
 	}
@@ -804,6 +873,9 @@ func (p *program) connect(ctx context.Context, f *flags) error {
 	if f.format == "terminal" {
 		for _, a := range signIn.Assistants {
 			state := "works"
+			if !signIn.SignedIn && !r.Server.Listed {
+				state = "works up to the sign-in page"
+			}
 			switch {
 			case a.Failed != "":
 				state = "stops at " + a.Failed
@@ -859,7 +931,7 @@ func (p *program) signIn(ctx context.Context, f *flags, web connect.Sender, v *v
 		// The test uses its sign-in up, so the one that is kept is only tried.
 		connect.Token(ctx, web, &v.facts, r, l.Token, list)
 		if err := p.keep(l); err != nil {
-			return fmt.Errorf("the keychain did not take the sign-in: %w", err)
+			return fmt.Errorf("the keychain did not take the sign-in, use MCPLIBRARY_TOKEN instead: %w", err)
 		}
 		p.say("The sign-in is in the keychain of this computer. Without --keep-login, connect also tests the renewal.")
 		return nil

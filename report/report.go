@@ -211,11 +211,25 @@ func items(p check.Finding) (out []Item) {
 	return out
 }
 
+// siteOpen switches on the links to the pages of the checks, as soon as www.mcplibrary.io has them. Until then the source of a rule is the link.
+const siteOpen = false
+
+const home = "https://github.com/UnlistedRnD/mcplibrary-check"
+
 func finding(rule rules.Rule, text string, counts map[string]rules.Level) Finding {
 	f := Finding{Code: rule.Code, Group: rule.Group, Kind: Look, Counts: counts, Text: text, Fix: rule.Fix, Example: rule.Example, Why: rule.Why,
-		Link: "https://www.mcplibrary.io/en/check/" + rule.Code, always: rule.Group == rules.Safety}
+		always: rule.Group == rules.Safety}
 	for _, s := range rule.Sources {
-		f.Sources = append(f.Sources, s.URL)
+		if siteOpen || s != rules.Own {
+			f.Sources = append(f.Sources, s.URL)
+		}
+	}
+	if f.Sources == nil {
+		f.Sources = []string{home}
+	}
+	f.Link = f.Sources[0]
+	if siteOpen {
+		f.Link = "https://www.mcplibrary.io/en/check/" + rule.Code
 	}
 	for _, l := range counts {
 		if l == rules.Required || l == rules.Advice && f.Kind == Look {
@@ -245,7 +259,7 @@ func (r *Report) AddConnect(c connect.Report) {
 	for _, x := range c.Faults {
 		rule, _ := program.Get(x.Code)
 		level := rule.Quality
-		if x.Advice {
+		if x.Advice && level == rules.Required {
 			level = rules.Advice
 		}
 		counts := map[string]rules.Level{}
@@ -340,6 +354,14 @@ func (r *Report) Ignore(rules []run.Ignore) {
 		}
 	}
 	r.Findings = slices.DeleteFunc(r.Findings, func(f Finding) bool { return f.Kind == "" })
+}
+
+// Untested is the result when there was no server to test.
+func Untested(version, why string) *Report {
+	r := New(version, &check.Facts{ToolsReason: "not_started"}, nil, nil, "")
+	r.Missing = []string{why}
+	r.Finish()
+	return r
 }
 
 // Finish sorts the findings and decides the exit code.
@@ -453,7 +475,10 @@ func (r *Report) Rows() (out []Row) {
 			}
 		}
 		text := fmt.Sprintf("works with %d of %d assistants", works, tested)
-		early := !c.SignedIn && !r.Server.Listed
+		if c.Local && works > 0 {
+			text = fmt.Sprintf("would work with %d of %d assistants once it has a public address", works, tested)
+		}
+		early := works > 0 && !c.SignedIn && !r.Server.Listed
 		if early {
 			text = fmt.Sprintf("up to the sign-in page for %d of %d assistants", works, tested)
 		}
@@ -463,11 +488,14 @@ func (r *Report) Rows() (out []Row) {
 		case works < tested:
 			text += "; " + stops
 		case early && !c.Alone:
-			text += "; the rest: mcplibrary connect"
+			text += "; the rest: mcplibrary connect --keep-login, then check again"
 		}
 		out = append(out, Row{"Connect", text})
 	}
 	for _, t := range r.targets {
+		if r.Connect != nil && r.Connect.Alone {
+			break // connect only tests the sign-in
+		}
 		name := map[check.Target]string{check.Claude: "Claude directory", check.ChatGPT: "ChatGPT directory", check.Quality: "Quality"}[t]
 		out = append(out, Row{name, r.count(string(t))})
 	}

@@ -106,10 +106,16 @@ func speaksMCP(f *Facts) outcome {
 		return skip(s.ListReason)
 	case s.Speaks:
 		return fail("tools_not_listed", s.Problem)
+	case s.Failed:
+		return fail("tools_not_listed", s.Problem)
 	case f.refused():
 		return skip("access_refused")
 	}
-	return fail("not_mcp", fmt.Sprintf("HTTP status %d", s.Status), s.Problem)
+	seen := []string{fmt.Sprintf("HTTP status %d", s.Status)}
+	if s.Problem != "" {
+		seen = append(seen, s.Problem)
+	}
+	return fail("not_mcp", seen...)
 }
 
 func serverLabel(s Server) string {
@@ -141,6 +147,8 @@ func (s Server) silent() string {
 		return "firewall"
 	case s.Status == http.StatusForbidden:
 		return "access_refused"
+	case s.Failed:
+		return "not_measured"
 	}
 	return "no_mcp"
 }

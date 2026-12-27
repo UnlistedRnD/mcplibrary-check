@@ -3,7 +3,6 @@
 name: release
 on:
   push: { tags: ["v*.*.*"] }
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency: { group: release }
@@ -22,6 +21,8 @@ jobs:
       - name: The action installs this version
         run: 'grep -q "VERSION: ${GITHUB_REF_NAME#v}$" action.yml'
       - run: go test ./...
+      - name: No known holes in what is built
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: go run ./release "${GITHUB_REF_NAME#v}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: dist, path: dist, if-no-files-found: error }
@@ -40,8 +41,15 @@ jobs:
             dist/*.tar.gz
             dist/checksums.txt
             dist/mcplibrary.rb
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes dist/*.tar.gz dist/checksums.txt dist/mcplibrary.rb
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: The release, if an earlier try did not make it
+        run: |
+          set -euo pipefail
+          draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$draft" = false ]; then exit 0; fi
+          # A draft is a try that stopped before all files were there.
+          if [ "$draft" = true ]; then gh release delete "$GITHUB_REF_NAME" --yes; fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*.tar.gz dist/checksums.txt dist/mcplibrary.rb
+        env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
 
   npm:
     needs: github
@@ -53,11 +61,14 @@ jobs:
         with: { name: dist, path: dist }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 26, registry-url: "https://registry.npmjs.org" }
-      - name: The programs first, then the package that names them
+      - name: The programs first, then the package that names them. What is there from an earlier try stays
         run: |
           set -euo pipefail
           chmod +x dist/npm/*/bin/*
-          for p in dist/npm/check-* dist/npm/mcplibrary; do npm publish "./$p"; done
+          for p in dist/npm/check-* dist/npm/mcplibrary; do
+            package=$(jq -r '.name + "@" + .version' "$p/package.json")
+            npm view "$package" version >/dev/null 2>&1 || npm publish "./$p"
+          done
 
   pypi:
     needs: github
@@ -68,7 +79,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: dist, path: dist }
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-        with: { packages-dir: dist/pypi }
+        with: { packages-dir: dist/pypi, skip-existing: true }
 
   image:
     needs: github

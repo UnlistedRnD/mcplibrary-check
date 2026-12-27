@@ -53,7 +53,7 @@ func (p *program) find(ctx context.Context, f *flags, more map[string]string) (t
 		// A bare word may be a mistyped file. It must not become the package of a stranger.
 		named := strings.Contains(f.target[0], "://") || strings.HasPrefix(f.target[0], "npm:") || strings.HasPrefix(f.target[0], "pypi:")
 		if err != nil || !named {
-			return target{}, wrong("This is no address: it has to begin with https://. A local server comes after --, for example: mcplibrary %s -- node dist/index.js", f.name) // it can hold a key, and the action shows this to everybody
+			return target{}, wrong("This is no address: it has to begin with https://, or with http:// on this computer. A local server comes after --, for example: mcplibrary %s -- node dist/index.js", f.name) // it can hold a key, and the action shows this to everybody
 		}
 		if f.offline && in.Endpoint == "" {
 			return target{}, wrong("--offline does not go together with %s, because it has to be looked up", f.target[0])

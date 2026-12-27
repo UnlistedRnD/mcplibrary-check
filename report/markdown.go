@@ -67,11 +67,13 @@ func (r *Report) Public() *Report {
 func (r *Report) Markdown(w io.Writer) {
 	var b strings.Builder
 	title := "nothing to fix"
-	switch r.Exit {
-	case 1:
+	switch {
+	case r.Exit == 1:
 		title = "something to fix"
-	case 2:
+	case r.Exit == 2:
 		title = "not everything could be tested"
+	case len(r.Findings) > 0:
+		title = "passed, " + plural(len(r.Findings), "finding") + " open"
 	}
 	fmt.Fprintf(&b, "%s\n### MCP Library Check: %s\n\n", Mark, title)
 	fmt.Fprintf(&b, "%s, %s, %s tokens\n\n", code(strings.TrimSpace(r.Server.Name+" "+r.Server.Version)), plural(r.Server.Tools, "tool"), thousands(r.Server.Tokens))

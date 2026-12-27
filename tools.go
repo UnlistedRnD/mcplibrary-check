@@ -243,13 +243,17 @@ var (
 
 func noCatchAll(f *Facts) outcome {
 	return needTools(f, func() outcome {
-		var method, command evidence
+		var method, reads, command evidence
 		for _, t := range f.Tools {
 			address := slices.ContainsFunc(t.inputs, func(in input) bool { return slices.Contains(addressInputs, in.key) })
 			for _, in := range t.inputs {
 				name := in.key
 				if slices.Contains([]string{"method", "http_method", "verb", "http_verb"}, name) && anyMethod(in.property, address || name != "method") {
-					method.add(t.label + ": " + in.name)
+					if line := t.label + ": " + in.name; isTrue(t.ReadOnly) && in.Enum == nil {
+						reads.add(line) // without a list of methods it may only be a word to search for
+					} else {
+						method.add(line)
+					}
 				}
 				if slices.Contains(commandInputs, name) && in.is("string") && !in.fixed() {
 					command.add(t.label + ": " + in.name)
@@ -258,7 +262,9 @@ func noCatchAll(f *Facts) outcome {
 		}
 		switch {
 		case method.n > 0:
-			return fail("takes_method").with(method, command)
+			return fail("takes_method").with(method, reads, command)
+		case reads.n > 0:
+			return look("takes_method").with(reads, command)
 		case command.n > 0:
 			return look("takes_command").with(command)
 		}
@@ -283,7 +289,9 @@ func anyMethod(p property, web bool) bool {
 var (
 	rawInputs = []string{"endpoint", "api_path", "api_endpoint", "graphql", "graphql_query", "query_string", "request_body"}
 	apiWords  = []string{"api", "request", "graphql", "http", "rest"}
-	beforeAPI = regexp.MustCompile(`((?:[\w.'’-]+ ){1,3})(?:APIs?|GraphQL|REST)\b`)
+	// otherRequests are words before "request" that make something else of it: a pull request, or one that a browser sent.
+	otherRequests = []string{"pull", "merge", "network"}
+	beforeAPI     = regexp.MustCompile(`((?:[\w.'’-]+ ){1,3})(?:APIs?|GraphQL|REST)\b`)
 	// noName are words before "API" that do not say which one it is.
 	noName = strings.Fields("a an the this that our your its any all some to from of on in at by with via using through against and or for into over " +
 		"api graphql rest http https web json external internal public private remote custom generic underlying backend server service endpoint endpoints " +
@@ -309,7 +317,11 @@ func namesAPI(description string) bool {
 }
 
 func unnamedAPI(t Tool) string {
-	about := slices.ContainsFunc(words(t.Name), func(w string) bool { return slices.Contains(apiWords, w) })
+	name := words(t.Name)
+	about := false
+	for i, w := range name {
+		about = about || slices.Contains(apiWords, w) && (w != "request" || i == 0 || !slices.Contains(otherRequests, name[i-1]))
+	}
 	for _, in := range t.inputs {
 		name := in.key
 		free := slices.Contains(rawInputs, name) || about && slices.Contains([]string{"path", "query", "body", "url"}, name)
@@ -365,7 +377,7 @@ var (
 	// openAmounts have no limit that the server could name.
 	openAmounts = []string{"price", "amount", "cost", "budget", "weight", "value", "delta", "balance"}
 	// eitherInput speaks of inputs, not of values: "Either id or name must be provided", "Provide either text or regex, not both".
-	eitherInput = regexp.MustCompile(`(?i)\b(either|one of)\b[^.]*\b(must|has to|have to|needs? to|should|is|are) (be )?(provided|given|specified|supplied|set|passed|required|present)\b|\b(provide|specify|supply|pass) either\b|\bnot both\b`)
+	eitherInput = regexp.MustCompile(`(?i)\b(either|one of)\b[^.]*\b(must|has to|have to|needs? to|should|is|are) (be )?(provided|given|specified|supplied|set|passed|required|present)\b|\b(provide|specify|supply|pass|use) either\b|\bnot both\b`)
 )
 
 var choiceText = regexp.MustCompile(`(?i)\b(one of|either|allowed values?|possible values?|valid values?)\b[^.]*(,|\bor\b|\|)`)
@@ -380,7 +392,8 @@ func withoutLimits(in input) bool {
 	case in.fixed():
 		return false
 	case (in.is("integer") || in.is("number")) && !in.is("string"):
-		return !in.limited() && !slices.ContainsFunc(name, func(w string) bool { return slices.Contains(openAmounts, w) }) && !slices.Contains([]string{"id", "ids", "timestamp"}, last)
+		return !in.limited() && !slices.ContainsFunc(name, func(w string) bool { return slices.Contains(openAmounts, w) }) &&
+			!strings.HasSuffix(last, "id") && !slices.Contains([]string{"ids", "timestamp"}, last)
 	}
 	about := start(in.Description, maxDescription)
 	return in.is("string") && choiceText.MatchString(about) && !eitherInput.MatchString(about)

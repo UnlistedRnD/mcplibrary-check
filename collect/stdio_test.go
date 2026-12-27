@@ -74,17 +74,28 @@ func localServer(mode string) {
 			if mode == "newest" {
 				break
 			}
+			if mode == "no database" {
+				fmt.Printf(`{"jsonrpc":"2.0","id":%v,"error":{"code":-32603,"message":"no database"}}`+"\n", m.ID)
+				continue
+			}
 			fmt.Println(`{"jsonrpc":"2.0","id":99,"method":"roots/list"}`)
 			result = `{"protocolVersion":"2025-11-25","capabilities":{"prompts":{},"tools":{}},"serverInfo":{"name":"local","version":"1.0.0"}}`
 			switch mode {
 			case "future":
 				result = strings.Replace(result, "2025-11-25", "2099-01-01", 1)
+			case "no version":
+				result = strings.Replace(result, `"version":"1.0.0"`, `"version":""`, 1)
+			case "wrong version":
+				result = strings.Replace(result, `"version":"1.0.0"`, `"version":1`, 1)
 			case "nameless":
 				result = strings.Replace(result, "serverInfo", "server", 1)
 			case "undeclared":
 				result = strings.Replace(result, `,"tools":{}`, "", 1)
 			}
 		case "server/discover":
+			if mode == "no database" {
+				break
+			}
 			result = `{"supportedVersions":["2026-07-28"],"capabilities":{},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"local","version":"1.0.0"}}}`
 		case "tools/list":
 			result = `{"tools":[{"name":"get_x","description":"Returns the one x that there is"}]}`
@@ -147,13 +158,16 @@ func TestLocalServer(t *testing.T) {
 // Each of these answers was read before without a word, but the official clients give up.
 func TestAnswersThatOnlyWeAccept(t *testing.T) {
 	for mode, want := range map[string]func(check.Facts) bool{
-		"good":        func(f check.Facts) bool { return f.Server.Wrong == "" && !f.Server.Undeclared && !f.Start.Ended },
-		"future":      func(f check.Facts) bool { return strings.Contains(f.Server.Wrong, "2099-01-01") },
-		"nameless":    func(f check.Facts) bool { return strings.Contains(f.Server.Wrong, "serverInfo") },
-		"loop":        func(f check.Facts) bool { return strings.Contains(f.Server.Wrong, "nextCursor") && len(f.Tools) == 1 },
-		"undeclared":  func(f check.Facts) bool { return f.Server.Undeclared && f.Server.Wrong == "" },
-		"id as text":  func(f check.Facts) bool { return f.Server.Listed && f.Server.Wrong == "" },
-		"crash after": func(f check.Facts) bool { return f.Server.Listed && f.Start.Ended },
+		"good":          func(f check.Facts) bool { return f.Server.Wrong == "" && !f.Server.Undeclared && !f.Start.Ended },
+		"future":        func(f check.Facts) bool { return strings.Contains(f.Server.Wrong, "2099-01-01") },
+		"nameless":      func(f check.Facts) bool { return strings.Contains(f.Server.Wrong, "serverInfo") },
+		"no version":    func(f check.Facts) bool { return f.Server.Listed && f.Server.Wrong == "" },
+		"wrong version": func(f check.Facts) bool { return strings.Contains(f.Server.Wrong, "serverInfo") },
+		"no database":   func(f check.Facts) bool { return !f.Server.Listed && f.Server.Problem == "no database" },
+		"loop":          func(f check.Facts) bool { return strings.Contains(f.Server.Wrong, "nextCursor") && len(f.Tools) == 1 },
+		"undeclared":    func(f check.Facts) bool { return f.Server.Undeclared && f.Server.Wrong == "" },
+		"id as text":    func(f check.Facts) bool { return f.Server.Listed && f.Server.Wrong == "" },
+		"crash after":   func(f check.Facts) bool { return f.Server.Listed && f.Start.Ended },
 		"several lines": func(f check.Facts) bool {
 			return !f.Server.Listed && strings.Contains(f.Server.Problem, "one JSON object in one line") && strings.Contains(f.Server.Problem, "jsonrpc")
 		},
@@ -194,7 +208,7 @@ func TestLocalServerThatNeverAnswers(t *testing.T) {
 	startTime = 200 * time.Millisecond
 	defer func() { startTime = old }()
 	r, _ := Run(t.Context(), Input{}, local(t, "silent"), nil)
-	if s := r.Facts.Server; s.Reason != "not_started" || r.Facts.Start.Done {
+	if s := r.Facts.Server; s.Reason != "not_started" || r.Facts.Start.Done || !strings.Contains(s.Problem, "http://localhost:PORT/mcp") {
 		t.Errorf("%+v", s)
 	}
 }

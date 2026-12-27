@@ -91,6 +91,8 @@ type Report struct {
 	Faults   []Fault `json:"-"`
 	// Alone says that the command connect made it, so there is no other command that tests the rest.
 	Alone bool `json:"-"`
+	// Local says that the server is on this computer, where no assistant can reach it.
+	Local bool `json:"-"`
 }
 
 // fault notes what is wrong. The same answer to several assistants is one fault.
@@ -131,9 +133,12 @@ type test struct {
 // steps are the checks of the website that stop an assistant, in the order in which it meets them.
 var steps = []string{"certificate", "speaks_mcp", "auth_401", "resource_exact", "auth_server", "pkce", "client_registration"}
 
+// bare is the profile that is no assistant.
+const bare = "The bare standard"
+
 // Before tests everything up to the page where the person signs in. findings are those of the audit, whose facts are used again.
 func Before(ctx context.Context, web Sender, f *check.Facts, findings []check.Finding) Report {
-	r := Report{}
+	r := Report{Local: collect.LocalEndpoint(f.Endpoint)}
 	t := test{web, f, &r}
 	stops := func(p Profile) string {
 		for _, code := range steps {
@@ -147,11 +152,15 @@ func Before(ctx context.Context, web Sender, f *check.Facts, findings []check.Fi
 		return ""
 	}
 	asks := f.Auth.Asked || f.Auth.Published()
+	// Nobody has to sign in, so what is wrong with the sign-in stops nobody.
+	open := !f.Auth.Asked && f.Server.Listed && !slices.ContainsFunc(f.Tools, func(t check.Tool) bool { return t.SignIn })
 	registered := map[string]*client{}
 	for _, p := range Profiles() {
 		a := Assistant{Name: p.Name, Title: p.Title}
 		stopped := stops(p)
 		switch {
+		case stopped == "resource_exact" && p.Name == "grok-build": // only Claude and ChatGPT publish that they compare it
+			a.Reason = "not_published"
 		case stopped != "":
 			a.Failed = stopped
 		case !asks && !f.Server.Listed:
@@ -162,12 +171,18 @@ func Before(ctx context.Context, web Sender, f *check.Facts, findings []check.Fi
 			a.Reason = "no_metadata"
 		default:
 			a.Failed, a.Reason = t.signIn(ctx, p, registered)
+			if open {
+				a.Failed, a.Reason = "", ""
+			}
 			a.Works = a.Failed == "" && a.Reason == ""
 		}
 		r.Assistants = append(r.Assistants, a)
 	}
 	for _, c := range registered {
 		t.forget(ctx, c)
+	}
+	for i, x := range r.Faults {
+		r.Faults[i].Advice = x.Advice || open || len(x.Assistants) == 1 && x.Assistants[0] == bare
 	}
 	return r
 }

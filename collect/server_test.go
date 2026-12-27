@@ -110,6 +110,9 @@ func TestFaultyServers(t *testing.T) {
 			w.WriteHeader(http.StatusForbidden)
 		}), "not_blocked", check.Look, "firewall"},
 		"only known addresses": {http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "Forbidden", http.StatusForbidden) }), "speaks_mcp", check.NotTested, "access_refused"},
+		"refused as JSON-RPC":  {answers(http.StatusForbidden, `{"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Invalid origin"}}`), "speaks_mcp", check.NotTested, "access_refused"},
+		"error of another API": {answers(http.StatusNotFound, `{"error":{"code":404,"message":"Not found"}}`), "speaks_mcp", check.Fix, "not_mcp"},
+		"error of the server":  {answers(http.StatusInternalServerError, `{"jsonrpc":"2.0","id":1,"error":{"code":-32603,"message":"no database"}}`), "speaks_mcp", check.Fix, "tools_not_listed"},
 		"refuses browsers": {http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Origin") != "" {
 				w.WriteHeader(http.StatusForbidden)
@@ -516,4 +519,12 @@ func TestABareForbiddenAnswer(t *testing.T) {
 			t.Errorf("published %v: %+v", published, r.Facts.Auth)
 		}
 	}
+}
+
+func answers(status int, body string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = fmt.Fprint(w, body)
+	})
 }

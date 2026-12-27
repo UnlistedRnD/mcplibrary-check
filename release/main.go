@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -29,8 +30,8 @@ type platform struct {
 }
 
 var platforms = []platform{
-	{"darwin", "arm64", "darwin-arm64", "macosx_11_0_arm64"},
-	{"darwin", "amd64", "darwin-x64", "macosx_11_0_x86_64"},
+	{"darwin", "arm64", "darwin-arm64", "macosx_13_0_arm64"},
+	{"darwin", "amd64", "darwin-x64", "macosx_13_0_x86_64"},
 	{"linux", "amd64", "linux-x64", "manylinux_2_17_x86_64.manylinux2014_x86_64.musllinux_1_1_x86_64"},
 	{"linux", "arm64", "linux-arm64", "manylinux_2_17_aarch64.manylinux2014_aarch64.musllinux_1_1_aarch64"},
 	{"windows", "amd64", "win32-x64", "win_amd64"},
@@ -38,12 +39,17 @@ var platforms = []platform{
 }
 
 const (
-	about = "Test an MCP server: can people connect, would the directories take it, did something break"
-	home  = "https://github.com/UnlistedRnD/mcplibrary-check"
-	dist  = "dist"
+	about  = "Test an MCP server: can people connect, would the directories take it, did something break"
+	short  = "Test an MCP server before its users or a directory find the problem" // Homebrew takes 80 characters
+	home   = "https://github.com/UnlistedRnD/mcplibrary-check"
+	author = "Unlisted R&D"
+	dist   = "dist"
 	// The licenses of what is compiled into the program ask that their texts come with it.
 	notices = "THIRD_PARTY_LICENSES"
 )
+
+// keywords are how people look for it on npm and PyPI.
+var keywords = []string{"mcp", "mcp-server", "model-context-protocol", "claude", "claude-code", "chatgpt", "cursor", "ai-agents", "testing", "linter", "validator", "oauth", "ci", "github-actions", "cli"}
 
 // number is what npm, Python and Go all read as the same version.
 var number = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
@@ -75,6 +81,9 @@ func build(version string) error {
 	}
 	readme, err := os.ReadFile("README.md")
 	if err != nil {
+		return err
+	}
+	if readme, err = page(string(readme), version); err != nil {
 		return err
 	}
 	others, err := licenses()
@@ -111,7 +120,7 @@ func build(version string) error {
 		node, cpu, _ := strings.Cut(p.npm, "-")
 		optional["@mcplibrary/check-"+p.npm] = version
 		if err := npm("check-"+p.npm, map[string]any{"name": "@mcplibrary/check-" + p.npm, "version": version, "description": about + " (" + p.npm + ")",
-			"os": []string{node}, "cpu": []string{cpu}}, file{"bin/" + name, 0o755, program}, file{"LICENSE", 0o644, licence}, file{notices, 0o644, others}); err != nil {
+			"os": []string{node}, "cpu": []string{cpu}}, file{"bin/" + name, 0o755, program}, file{"README.md", 0o644, []byte(part(p))}, file{"LICENSE", 0o644, licence}, file{notices, 0o644, others}); err != nil {
 			return err
 		}
 		if err := wheel(p, version, name, program, readme, licence, others); err != nil {
@@ -119,7 +128,7 @@ func build(version string) error {
 		}
 	}
 	if err := npm("mcplibrary", map[string]any{"name": "mcplibrary", "version": version, "description": about, "bin": map[string]string{"mcplibrary": "bin/mcplibrary.js"},
-		"engines": map[string]string{"node": ">=18"}, "optionalDependencies": optional, "keywords": []string{"mcp", "model-context-protocol", "claude", "chatgpt", "test", "lint"}},
+		"engines": map[string]string{"node": ">=18"}, "optionalDependencies": optional},
 		file{"bin/mcplibrary.js", 0o755, []byte(launcher)}, file{"README.md", 0o644, readme}, file{"LICENSE", 0o644, licence}); err != nil {
 		return err
 	}
@@ -127,6 +136,22 @@ func build(version string) error {
 		return err
 	}
 	return write("mcplibrary.rb", []byte(formula(version, sums)), 0o644)
+}
+
+var link = regexp.MustCompile(`\]\(([^):#]+)(#[^)]*)?\)`)
+
+// page is the README as npm and PyPI show it, where a link to a file of the repository would lead nowhere.
+func page(readme, version string) ([]byte, error) {
+	if strings.Contains(strings.ToLower(readme), "not released") {
+		return nil, errors.New("README.md still says that this is not released")
+	}
+	return []byte(link.ReplaceAllString(readme, "]("+home+"/blob/v"+version+"/$1$2)")), nil
+}
+
+// part is the README of a package that only holds the program for one system.
+func part(p platform) string {
+	return "# @mcplibrary/check-" + p.npm + "\n\nThe program of [mcplibrary](https://www.npmjs.com/package/mcplibrary) for " + p.npm + ". npm installs it by itself, so there is no need to name it.\n\n" +
+		"```sh\nnpx mcplibrary check https://mcp.example.com/mcp\n```\n\nIt tests an MCP server: can people connect, would the directories of Claude and ChatGPT take it, did something break. How to use it: " + home + "\n"
 }
 
 // licenses collects the texts of every library in the program, on any system, and of the copied schemas.
@@ -219,7 +244,8 @@ func pack(files []file) ([]byte, error) {
 
 // npm writes the folder of a package. Nothing in it runs on installation.
 func npm(folder string, manifest map[string]any, files ...file) error {
-	manifest["license"], manifest["homepage"] = "Apache-2.0", home
+	manifest["license"], manifest["homepage"], manifest["author"], manifest["keywords"] = "Apache-2.0", home+"#readme", author, keywords
+	manifest["bugs"] = map[string]string{"url": home + "/issues"}
 	manifest["repository"] = map[string]string{"type": "git", "url": "git+" + home + ".git"}
 	manifest["publishConfig"] = map[string]any{"access": "public", "provenance": true}
 	b, err := json.MarshalIndent(manifest, "", "  ")
@@ -253,6 +279,17 @@ child.on("error", (e) => { console.error(e.message); process.exit(2); });
 child.on("exit", (code) => process.exit(code === null ? 2 : code));
 `
 
+const classifiers = `Classifier: Development Status :: 5 - Production/Stable
+Classifier: Environment :: Console
+Classifier: Intended Audience :: Developers
+Classifier: Operating System :: MacOS
+Classifier: Operating System :: Microsoft :: Windows
+Classifier: Operating System :: POSIX :: Linux
+Classifier: Programming Language :: Go
+Classifier: Topic :: Software Development :: Quality Assurance
+Classifier: Topic :: Software Development :: Testing
+`
+
 // wheel writes a Python package that holds nothing but the program.
 func wheel(p platform, version, name string, program, readme, licence, others []byte) error {
 	info := "mcplibrary-" + version + ".dist-info/"
@@ -262,8 +299,8 @@ func wheel(p platform, version, name string, program, readme, licence, others []
 	}
 	files := []file{
 		{"mcplibrary-" + version + ".data/scripts/" + name, 0o755, program},
-		{info + "METADATA", 0o644, []byte("Metadata-Version: 2.4\nName: mcplibrary\nVersion: " + version + "\nSummary: " + about + "\nLicense-Expression: Apache-2.0\nLicense-File: LICENSE\nLicense-File: " + notices + "\n" +
-			"Project-URL: Source, " + home + "\nDescription-Content-Type: text/markdown\n\n" + string(readme))},
+		{info + "METADATA", 0o644, []byte("Metadata-Version: 2.4\nName: mcplibrary\nVersion: " + version + "\nSummary: " + about + "\nAuthor: " + author + "\nKeywords: " + strings.Join(keywords, ",") + "\nLicense-Expression: Apache-2.0\nLicense-File: LICENSE\nLicense-File: " + notices + "\n" +
+			classifiers + "Project-URL: Homepage, " + home + "\nProject-URL: Source, " + home + "\nProject-URL: Issues, " + home + "/issues\nProject-URL: Changelog, " + home + "/releases\nDescription-Content-Type: text/markdown\n\n" + string(readme))},
 		{info + "WHEEL", 0o644, []byte("Wheel-Version: 1.0\nGenerator: mcplibrary\nRoot-Is-Purelib: false\n" + tags.String())},
 		{info + "licenses/LICENSE", 0o644, licence},
 		{info + "licenses/" + notices, 0o644, others},
@@ -298,9 +335,8 @@ func formula(version string, sums map[string]string) string {
 		return fmt.Sprintf("      url \"%s/releases/download/v%s/mcplibrary_%s_%s.tar.gz\"\n      sha256 \"%s\"\n", home, version, system, arch, sums[system+"_"+arch])
 	}
 	return `class Mcplibrary < Formula
-  desc "` + about + `"
+  desc "` + short + `"
   homepage "` + home + `"
-  version "` + version + `"
   license "Apache-2.0"
 
   on_macos do

@@ -19,6 +19,8 @@ import (
 	"sync"
 	"testing"
 
+	check "github.com/UnlistedRnD/mcplibrary-check"
+	"github.com/UnlistedRnD/mcplibrary-check/collect"
 	"github.com/UnlistedRnD/mcplibrary-check/compare"
 	"github.com/UnlistedRnD/mcplibrary-check/connect"
 	"github.com/UnlistedRnD/mcplibrary-check/report"
@@ -164,10 +166,28 @@ func TestExitCodes(t *testing.T) {
 		t.Errorf("%d\n%s", code, out)
 	}
 	for _, args := range [][]string{{"chek"}, {"check"}, {"check", "--"}, {"check", "--against"}, {"check", "a", "b"}, {"check", "server.py"}, {"check", "myserver"}, {"check", "npm:x", "--offline"}, {"check", "src/server"}, {"check", "--format", "xml"},
-		{"check", "--fail-on", "always"}, {"connect"}, {"connect", "--", "x"}, {"action"}} {
+		{"check", "--fail-on", "always"}, {"check", "--offline", "--against", "npm:x@1.0.0", "--", "x"}, {"check", "--new", "--", "x"}, {"snapshot", "--against", "x"}, {"fix-list", "--format", "sarif"}, {"connect"}, {"connect", "--", "x"}, {"action"}} {
 		if code, out := s.run(args...); code != 3 || out == "" {
 			t.Errorf("%v: %d\n%s", args, code, out)
 		}
+	}
+	s = start(t, bad) // action put all output into one place
+	if _, out := s.run("check", "--verbos"); !strings.Contains(out, "there is no option --verbos. mcplibrary help") {
+		t.Error(out)
+	}
+	if _, out := s.run("check", "--", "python3 server.py"); !strings.Contains(out, "without quotes") {
+		t.Error(out)
+	}
+	for _, format := range []string{"json", "sarif", "junit"} { // a program cannot read an empty file
+		code, out := s.run("check", "--format", format, "--", "/no/such/program")
+		if err := json.Unmarshal(s.out.Bytes(), new(any)); code != 2 || !strings.Contains(s.out.String(), "could not be started") || format != "junit" && err != nil {
+			t.Errorf("%s: %d %v\n%s", format, code, err, out)
+		}
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	if code := s.main(stopped, []string{"check", "--offline", "--", os.Args[0]}); code != 3 || !strings.Contains(s.err.String(), "Stopped") {
+		t.Errorf("%d\n%q %q", code, s.out.String(), s.err.String())
 	}
 	s.write(run.File, "failon: never")
 	if code, out := s.local("check"); code != 3 || !strings.Contains(out, run.File) {
@@ -175,6 +195,47 @@ func TestExitCodes(t *testing.T) {
 	}
 	if code, out := s.run("help"); code != 0 || !strings.Contains(out, "Exit codes") {
 		t.Error(code)
+	}
+}
+
+func TestHowToGoOn(t *testing.T) {
+	s := start(t, bad)
+	if _, out := s.run("fix-list", "--offline", "--fail-on", "advice", "--yes", "--", os.Args[0]); !strings.Contains(out, "mcplibrary check --fail-on advice --offline --yes -- ") {
+		t.Error(out)
+	}
+	if code, out := s.run("init", "--", os.Args[0]); code != 0 || !strings.Contains(out, "without proposals") || !strings.Contains(s.read(run.File), "quality") {
+		t.Errorf("%d\n%s", code, out)
+	}
+	if code, out := s.local("snapshot"); code != 0 {
+		t.Errorf("%d\n%s", code, out)
+	}
+	s.environ = append(s.environ, "LOCAL_TOOLS="+good)
+	if _, out := s.local("check"); !strings.Contains(out, "run mcplibrary snapshot and commit the file") {
+		t.Error(out)
+	}
+	if _, out := s.local("check", "--against", compare.File); strings.Contains(out, "run mcplibrary snapshot and commit the file") {
+		t.Error(out)
+	}
+}
+
+func TestWhatIsOnlyRead(t *testing.T) {
+	one := func(p check.Package, r check.Repo, in collect.Input) *visit {
+		return &visit{target: target{input: in}, facts: check.Facts{Package: p, Repo: r, ToolsReason: "needs_tool_list"}}
+	}
+	npm, github := collect.Input{Package: "npm:left-pad"}, collect.Input{Repository: "https://github.com/a/b"}
+	for want, v := range map[string]*visit{
+		"could not be read from npm":    one(check.Package{Reason: "no_answer"}, check.Repo{}, npm),
+		"There is no package left-pad":  one(check.Package{}, check.Repo{}, npm),
+		"There is no public repository": one(check.Package{}, check.Repo{}, github),
+		"could not be read from GitHub": one(check.Package{}, check.Repo{Reason: "no_answer"}, github),
+	} {
+		if got := v.unread(); !strings.Contains(got, want) {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+	v := one(check.Package{Found: true}, check.Repo{}, npm)
+	if _, err := v.snapshot(nil); v.unread() != "" || err == nil || !strings.Contains(err.Error(), "mcplibrary check -- npx -y left-pad") || !strings.Contains(v.missing()[0], "never started") {
+		t.Error(err)
 	}
 }
 
@@ -412,7 +473,7 @@ func remote(t *testing.T, tools, token string) string {
 func TestRemoteServer(t *testing.T) {
 	s := start(t, "x")
 	code, out := s.run("check", "--offline", remote(t, good, ""))
-	if code != 0 || !strings.Contains(out, "works with 4 of 4 assistants") {
+	if code != 0 || !strings.Contains(out, "would work with 4 of 4 assistants once it has a public address") {
 		t.Errorf("%d\n%s", code, out)
 	}
 	address := remote(t, bad, "a-long-secret-token-of-somebody")

@@ -1,4 +1,4 @@
-targets: [claude, chatgpt]
+targets: [claude, chatgpt, quality]
 fail_on: required
 
 ignore:

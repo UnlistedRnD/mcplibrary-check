@@ -15,6 +15,7 @@ import (
 	"github.com/UnlistedRnD/mcplibrary-check/compare"
 	"github.com/UnlistedRnD/mcplibrary-check/connect"
 	"github.com/UnlistedRnD/mcplibrary-check/rules"
+	"github.com/UnlistedRnD/mcplibrary-check/rules/program"
 	"github.com/UnlistedRnD/mcplibrary-check/run"
 )
 
@@ -189,6 +190,26 @@ func TestMerge(t *testing.T) {
 
 const nasty = "x`` @everyone <img src=x> [a](http://evil.example) | ]]>\n::set-output"
 
+func TestTitleOfTheComment(t *testing.T) {
+	for want, r := range map[string]*Report{"nothing to fix": {}, "passed, 1 finding open": {failOn: "never", Findings: []Finding{{Kind: Fix}}},
+		"something to fix": {Findings: []Finding{{Kind: Fix}}}, "not everything could be tested": Untested("1", "it is gone")} {
+		var b strings.Builder
+		r.Finish()
+		r.Markdown(&b)
+		if !strings.Contains(b.String(), "Check: "+want+"\n") {
+			t.Errorf("%s: %s", want, b.String())
+		}
+	}
+}
+
+func TestNoLinkBeforeTheSiteIsOpen(t *testing.T) {
+	for _, rule := range slices.Concat(rules.All, program.All) {
+		if f := finding(rule, "", nil); f.Link == "" || strings.Contains(f.Link+strings.Join(f.Sources, ""), "mcplibrary.io") {
+			t.Errorf("%+v", f)
+		}
+	}
+}
+
 func TestFormats(t *testing.T) {
 	r := make1(t, list)
 	r.Findings[0].Items = append(r.Findings[0].Items, Item{Tool: check.Clean(nasty, 200), Detail: "d"})
@@ -296,8 +317,9 @@ func TestRedactor(t *testing.T) {
 
 func TestLocate(t *testing.T) {
 	r := make1(t, list)
-	r.Locate(fstest.MapFS{"src/tools.ts": {Data: []byte("// tools\nserver.registerTool(\n  'run_query', {")}, "node_modules/a/x.js": {Data: []byte(`"explain_query"`)},
-		"README.md": {Data: []byte(`"explain_query"`)}, "app.py": {Data: []byte("\n\n\ndef best_tool(x):")}})
+	files := fstest.MapFS{"src/tools.ts": {Data: []byte("// tools\nserver.registerTool(\n  'run_query', {")}, "node_modules/a/x.js": {Data: []byte(`"explain_query"`)},
+		"README.md": {Data: []byte(`"explain_query"`)}, "a_copy.py": {Data: []byte("def run_query():")}, "app.py": {Data: []byte("\n\n\ndef best_tool(x):")}}
+	r.Locate(files, "npx", "./src/tools.ts")
 	f := find(r, "tool_title")
 	if f.Items[0].File != "src/tools.ts" || f.Items[0].Line != 3 || f.Items[1].File != "" {
 		t.Errorf("%+v", f.Items)

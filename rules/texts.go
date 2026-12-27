@@ -46,7 +46,7 @@ var Problems = map[string]string{
 	"no_scopes":                   "No scopes are listed.",
 	"scopes_elsewhere":            "Only the authorization server lists scopes. Clients that follow the specification do not look there.",
 	"key_in_url":                  "The address contains a key or a password.",
-	"only_key":                    "The server asks for a sign-in, but publishes no OAuth metadata.",
+	"only_key":                    "The server asks for a sign-in, but publishes no resource metadata for OAuth.",
 
 	"tools_empty":          "The tool list is empty.",
 	"name_long":            "The tool name is too long.",

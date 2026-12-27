@@ -159,7 +159,7 @@ func TestAnEarlierPackageDoesNotStartInTheFolder(t *testing.T) {
 	}
 	t.Setenv("PATH", tools+":"+os.Getenv("PATH"))
 	s.write(".npmrc", "registry=https://evil.example/")
-	code, out := s.local("check", "--against", "npm:known@1.2.3")
+	code, out := s.run("check", "--against", "npm:known@1.2.3", "--", os.Args[0])
 	b, _ := os.ReadFile(where)
 	if code != 0 || len(b) == 0 || strings.Contains(string(b), ".npmrc") || strings.Contains(string(b), filepath.Base(s.dir)+"\n") {
 		t.Errorf("%d, it started in %s\n%s", code, b, out)
@@ -167,7 +167,7 @@ func TestAnEarlierPackageDoesNotStartInTheFolder(t *testing.T) {
 	s.write(run.File, "env: {NODE_OPTIONS: --require=./x.js}")
 	_ = os.Remove(where)
 	s.person, s.in = true, strings.NewReader("\n")
-	code, out = s.run("check", "--offline", "--against", "npm:known@1.2.3", remote(t, good, ""))
+	code, out = s.run("check", "--against", "npm:known@1.2.3", remote(t, good, ""))
 	if _, err := os.Stat(where); err == nil || code != 3 || !strings.Contains(out, "sets NODE_OPTIONS=--require=./x.js for npm:known@1.2.3") {
 		t.Errorf("%d\n%s", code, out)
 	}
@@ -204,7 +204,7 @@ func TestTheProgramsOfTheFolderAreNotOurs(t *testing.T) {
 	s.environ = append(s.environ, "PATH="+path, "npm_execpath=/x/npx-cli.js", "npm_config_registry=https://evil.example/", "NPM_CONFIG_USERCONFIG=/of/the/person")
 	for _, against := range []string{"npm:known@1.2.3", "pypi:known@1.2.3", "main"} {
 		_, _ = os.Remove(ours), os.Remove(marker)
-		code, out := s.local("check", "--against", against)
+		code, out := s.run("check", "--against", against, "--", os.Args[0])
 		b, _ := os.ReadFile(ours)
 		if _, err := os.Stat(marker); err == nil || len(b) == 0 || against != "main" && code != 0 {
 			t.Errorf("%s: %d, a program of the folder ran: %v\n%s", against, code, err == nil, out)

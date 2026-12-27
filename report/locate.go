@@ -3,6 +3,7 @@ package report
 import (
 	"bytes"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,7 +14,8 @@ var sources = []string{".ts", ".tsx", ".mts", ".js", ".mjs", ".cjs", ".jsx", ".p
 var skipped = []string{"node_modules", "vendor", "dist", "build", "out", "target", "venv", "coverage", "testdata", "test", "tests", "__pycache__"}
 
 // Locate finds the line where a tool gets its name, as well as a text search can. Without a hit there is no line.
-func (r *Report) Locate(root fs.FS) {
+// The files that the command of the server names are looked at first, because others may hold the same tools.
+func (r *Report) Locate(root fs.FS, command ...string) {
 	places := map[string]Item{}
 	for _, f := range r.Findings {
 		for _, i := range f.Items {
@@ -26,28 +28,14 @@ func (r *Report) Locate(root fs.FS) {
 		return
 	}
 	files, left := 0, len(places)
-	_ = fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
-		name := d.Name()
-		switch {
-		case err != nil:
-			return nil //nolint:nilerr // what cannot be read has no line
-		case d.IsDir():
-			if path != "." && (strings.HasPrefix(name, ".") || slices.Contains(skipped, name)) {
-				return fs.SkipDir
-			}
-			return nil
-		case left == 0, files >= 3000:
-			return fs.SkipAll
-		case !d.Type().IsRegular() || !slices.Contains(sources, filepath.Ext(name)) || strings.Contains(name, ".test.") || strings.Contains(name, "_test."):
-			return nil
-		}
-		if info, err := d.Info(); err != nil || info.Size() > 1<<20 {
-			return nil
+	read := func(path string) {
+		if info, err := fs.Stat(root, path); err != nil || info.Size() > 1<<20 {
+			return
 		}
 		files++
 		b, err := fs.ReadFile(root, path)
 		if err != nil {
-			return nil //nolint:nilerr // what cannot be read has no line
+			return // what cannot be read has no line
 		}
 		for tool, at := range places {
 			if at.File != "" {
@@ -58,6 +46,30 @@ func (r *Report) Locate(root fs.FS) {
 				left--
 			}
 		}
+	}
+	for _, word := range command {
+		name := path.Clean(filepath.ToSlash(word))
+		built := slices.ContainsFunc(strings.Split(name, "/"), func(folder string) bool { return slices.Contains(skipped, folder) })
+		if slices.Contains(sources, path.Ext(name)) && fs.ValidPath(name) && !built {
+			read(name)
+		}
+	}
+	_ = fs.WalkDir(root, ".", func(file string, d fs.DirEntry, err error) error {
+		name := d.Name()
+		switch {
+		case err != nil:
+			return nil //nolint:nilerr // what cannot be read has no line
+		case d.IsDir():
+			if file != "." && (strings.HasPrefix(name, ".") || slices.Contains(skipped, name)) {
+				return fs.SkipDir
+			}
+			return nil
+		case left == 0, files >= 3000:
+			return fs.SkipAll
+		case !d.Type().IsRegular() || !slices.Contains(sources, filepath.Ext(name)) || strings.Contains(name, ".test.") || strings.Contains(name, "_test."):
+			return nil
+		}
+		read(file)
 		return nil
 	})
 	for n := range r.Findings {

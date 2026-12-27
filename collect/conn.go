@@ -45,7 +45,7 @@ const callTime = 240 * time.Second
 
 // Open connects to the endpoint, or starts the command of the options.
 func Open(ctx context.Context, endpoint string, opts Options) (*Conn, error) {
-	c := newClient(opts, opts.AllowLocal && localEndpoint(endpoint))
+	c := newClient(opts, opts.AllowLocal && LocalEndpoint(endpoint))
 	c.limits.requests = 1000
 	s := &session{c: c, endpoint: endpoint, name: ourName, token: opts.AccessToken}
 	if opts.Command != nil {
@@ -149,7 +149,7 @@ type Page struct {
 
 // NewWeb returns a client for everything that belongs to one endpoint.
 func NewWeb(endpoint string, opts Options) *Web {
-	c := newClient(opts, opts.AllowLocal && localEndpoint(endpoint))
+	c := newClient(opts, opts.AllowLocal && LocalEndpoint(endpoint))
 	c.limits.requests, c.limits.request = 200, 35*time.Second
 	c.http.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &Web{c}

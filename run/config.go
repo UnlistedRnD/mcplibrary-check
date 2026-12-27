@@ -130,8 +130,15 @@ func plain(n *yaml.Node) error {
 	return nil
 }
 
+var unknownField = regexp.MustCompile(`line (\d+): field (.+) not found in type run\.(\w+)`)
+
 // first cuts an error of the reader, which has a line for each wrong field, to its first ones.
 func first(err error) error {
+	if m := unknownField.FindStringSubmatch(err.Error()); m != nil {
+		return fmt.Errorf("%s: line %s: there is no setting called %s. There are %s", File, m[1], check.Clean(m[2], 100), map[string]string{
+			"Config": "targets, fail_on, ignore, env, logins, tests", "Ignore": "check, tool, reason",
+			"Test": "call, name, with, login, run, expect", "Expect": "contains, error, under_ms, under_tokens"}[m[3]])
+	}
 	return fmt.Errorf("%s: %s", File, check.Clean(err.Error(), 250))
 }
 
@@ -183,6 +190,11 @@ func Parse(b []byte, lookup func(string) (string, bool)) (Config, error) {
 		written, err := json.Marshal(t.With)
 		if err != nil {
 			return c, fmt.Errorf("%s: the values in with of test %d cannot be sent as JSON: names have to be texts and numbers cannot be endless", File, i+1)
+		}
+		for _, name := range slices.Sorted(maps.Keys(t.With)) {
+			if t.With[name] == nil && t.Active() { // a proposal that nobody filled in
+				return c, fmt.Errorf("%s: test %d has no value for %q. Fill it in, or take it out", File, i+1, check.Clean(name, 100))
+			}
 		}
 		if t.With != nil {
 			c.Tests[i].Written = string(written)

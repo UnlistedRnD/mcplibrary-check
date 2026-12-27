@@ -289,10 +289,11 @@ var Problems = map[string]string{
 
 // Reasons replaces texts of the website that say something else here.
 var Reasons = map[string]string{
-	"sign_in_needed":       "This needs a sign-in. Run mcplibrary connect, or put a token into MCPLIBRARY_TOKEN.",
+	"sign_in_needed":       "This needs a sign-in. Run mcplibrary connect --keep-login, then check again, or put a token into MCPLIBRARY_TOKEN.",
 	"local_server":         "The server was started here, so there is no address to test.",
 	"local_address":        "The address is on this computer. Run the check on the public address as well.",
 	"own_files":            "The files of this folder were read, the package registry was not asked.",
+	"not_published":        "The resource in the metadata is not the address of the server, and nobody publishes whether this assistant compares them.",
 	"client_not_published": "This assistant does not publish its client document, and the server offers no registration.",
 	"client_method":        "The server reads client documents, but does not name the method none, and nobody publishes what this assistant does then.",
 	"register_closed":      "The server does not let our program register, so we cannot tell whether it lets this assistant in.",
@@ -300,7 +301,7 @@ var Reasons = map[string]string{
 	"no_package":           "No package was found in this folder.",
 	"no_repository":        "The project files are only read in the folder of the server.",
 	"needs_tool_list":      "The server did not list its tools.",
-	"needs_address":        "Only the audit on the website reads your pages.",
+	"needs_address":        "This program does not read the pages of your website.",
 	"needs_texts":          "The server gives itself no title.",
-	"needs_examples":       "No README was found, and only the audit on the website reads your documentation page.",
+	"needs_examples":       "No README was found.",
 }

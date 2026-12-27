@@ -23,7 +23,7 @@ import (
 )
 
 // UserAgent is how every request names itself. A server refuses it by the name MCPLibraryAudit in its robots.txt.
-const UserAgent = "MCPLibraryAudit/1.0 (+https://www.mcplibrary.io/en/audit)"
+const UserAgent = "MCPLibraryAudit/1.0 (+https://www.mcplibrary.io)"
 
 type limits struct {
 	request   time.Duration

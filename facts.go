@@ -55,6 +55,8 @@ type Server struct {
 	Status int
 	// Speaks says that the handshake worked, Listed that the tools were listed.
 	Speaks bool
+	// Failed says that the handshake got an error of the protocol, such as a database that is not there.
+	Failed bool
 	Listed bool
 	// ListReason says why the tool list could not be read to its end, although that is no fault of the server.
 	ListReason string

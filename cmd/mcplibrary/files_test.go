@@ -48,6 +48,7 @@ func TestActionFile(t *testing.T) {
 	for _, m := range regexp.MustCompile(`"(INPUT_[A-Z_]+)"`).FindAllStringSubmatch(string(source), -1) {
 		read[m[1]] = true
 	}
+	delete(read, "INPUT_PUBLISH") // comes back into action.yml when www.mcplibrary.io is open
 	env := d.Runs.Steps[len(d.Runs.Steps)-1].Env
 	if len(d.Inputs) == 0 || len(env) != len(d.Inputs) || len(read) != len(d.Inputs) {
 		t.Errorf("inputs %d, handed over %v, read %v", len(d.Inputs), env, read)
@@ -68,7 +69,7 @@ func TestActionFile(t *testing.T) {
 func TestExamples(t *testing.T) {
 	var d definition
 	load(t, "../../action.yml", &d)
-	for _, name := range []string{"github.yml", "github-publish.yml"} {
+	for _, name := range []string{"github.yml"} {
 		var w struct {
 			Jobs map[string]struct{ Steps steps } `yaml:"jobs"`
 		}

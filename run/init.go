@@ -11,7 +11,7 @@ import (
 )
 
 const head = `# Settings of mcplibrary check. All of it: https://github.com/UnlistedRnD/mcplibrary-check#settings
-targets: [claude, chatgpt]
+targets: [claude, chatgpt, quality]
 fail_on: required            # or: breaking, advice, never
 
 # An exception needs a reason, and the result lists it.

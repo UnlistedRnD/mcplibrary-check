@@ -62,11 +62,14 @@ func (r *Report) Terminal(w io.Writer, s Style) {
 		if f.Example != "" {
 			fmt.Fprintf(&b, "       %s  %s\n", paint("2", "add"), f.Example)
 		}
+		fmt.Fprintf(&b, "       %s  %s\n", paint("2", "why"), f.Why)
 		if s.Verbose {
-			fmt.Fprintf(&b, "       %s  %s\n", paint("2", "why"), f.Why)
 			fmt.Fprintf(&b, "       %s %s\n", paint("2", "from"), strings.Join(f.Sources, " "))
 		}
-		fmt.Fprintf(&b, "       %s  %s\n\n", paint("2", "why"), f.Link)
+		if siteOpen {
+			fmt.Fprintf(&b, "       %s %s\n", paint("2", "page"), f.Link)
+		}
+		b.WriteByte('\n')
 	}
 	for _, m := range r.Missing {
 		fmt.Fprintf(&b, "  %s  %s\n", paint("1;31", "NOT TESTED"), m)
@@ -114,7 +117,7 @@ func (r *Report) mainReason() string {
 // whom names those for whom it counts, and says where it counts less than the word in front of the finding.
 func whom(f Finding) string {
 	var names []string
-	for _, n := range []string{"claude", "chatgpt", "claude code", "grok build"} {
+	for _, n := range []string{"claude", "chatgpt", "claude code", "grok build", "the bare standard"} {
 		if l, ok := f.Counts[n]; ok {
 			switch {
 			case l == rules.Look && f.Kind != Look:

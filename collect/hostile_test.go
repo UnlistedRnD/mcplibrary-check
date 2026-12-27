@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"syscall"
@@ -322,5 +323,37 @@ func TestPageWithALargeTag(t *testing.T) {
 		if p := r.Facts.Privacy; p.Status != http.StatusOK || p.Reason != "too_large" && !strings.Contains(p.Text, "We keep nothing.") {
 			t.Errorf("%s: status %d, reason %q, %d characters of text", name, p.Status, p.Reason, len(p.Text))
 		}
+	}
+}
+
+// Whoever types the address of the old transport, which is switched off, sees what it answers.
+func TestOldAddressThatIsGone(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.WriteHeader(http.StatusGone)
+	}))
+	defer srv.Close()
+	r, err := Run(t.Context(), Input{Endpoint: srv.URL + "/sse"}, Options{AllowLocal: true, Offline: true}, nil)
+	if err != nil || !strings.Contains(r.Facts.Server.Problem, "a GET request gets HTTP status 410") {
+		t.Errorf("%v %+v", err, r.Facts.Server)
+	}
+}
+
+// The raw error of a broken connection names our own address.
+func TestOldAddressThatBreaksOff(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		panic(http.ErrAbortHandler)
+	}))
+	defer srv.Close()
+	r, err := Run(t.Context(), Input{Endpoint: srv.URL + "/sse?key=abcdef123456"}, Options{AllowLocal: true, Offline: true}, nil)
+	if p := r.Facts.Server.Problem; err != nil || p == "" || strings.Contains(p, "127.0.0.1") || strings.Contains(p, "abcdef") {
+		t.Errorf("%v %q", err, p)
 	}
 }

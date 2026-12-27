@@ -52,7 +52,9 @@ tests:
 		"tests: [{with: {}}]":                    "names no tool",
 		"tests: [{call: a, login: x}]":           "not in logins",
 		"tests: [{call: a, with: {b: '${NO}'}}]": "has no NO",
-		"failon: never":                          "failon",
+		"failon: never":                          "line 1: there is no setting called failon. There are targets, fail_on,",
+		"tests: [{call: a, expect: {under: 1}}]": "There are contains, error",
+		"tests: [{call: a, with: {b: null}}]":    `no value for "b"`,
 		"logins: ['A B']":                        "small letters",
 		"a: [":                                   "",
 	} {
@@ -141,6 +143,7 @@ func TestProposeCallsNothing(t *testing.T) {
 	// Also when somebody switches everything on, no variable of the environment is read.
 	var all map[string]any
 	on := strings.ReplaceAll(string(b), "run: false", "run: true")
+	on = strings.NewReplacer(`"query":null`, `"query":"x"`).Replace(on)
 	if yaml.Unmarshal([]byte(on), &all) != nil {
 		t.Error("not YAML")
 	}

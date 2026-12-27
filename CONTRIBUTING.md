@@ -2,6 +2,8 @@
 
 Thanks for stopping by! Bug reports, ideas and pull requests are all welcome, and small ones count too. If you're not sure about something, open an issue and ask. You don't need finished code to start a conversation.
 
+Found a security problem? Please don't open an issue for it. [SECURITY](SECURITY.md) says how to tell us in private.
+
 ## Good ways to help
 
 - **You got a false alarm.** Please tell us. These reports help the most, because a tool that is wrong once is hard to trust the next time.
@@ -10,7 +12,7 @@ Thanks for stopping by! Bug reports, ideas and pull requests are all welcome, an
 
 ## Set up
 
-You need Go, and that's all:
+You need Go:
 
 ```sh
 git clone https://github.com/UnlistedRnD/mcplibrary-check
@@ -34,7 +36,7 @@ Is an assistant missing or out of date? Each one is a small file in `connect/pro
 
 ## Open a pull request
 
-Run this first, and you'll see the same result as we do:
+Run this first, and you'll see the same result as we do. The last part needs [golangci-lint](https://golangci-lint.run/docs/welcome/install/):
 
 ```sh
 go vet ./... && go test ./... && golangci-lint run
@@ -56,8 +58,8 @@ Please sign off your commits with `git commit -s`. It says that you wrote the ch
 | `cmd/mcplibrary/` | The command |
 | `release/` | Builds the packages |
 
-[mcplibrary.io](https://www.mcplibrary.io/en/audit) runs the same checks from this code. That's what comments mean by "the website".
+[mcplibrary.io](https://www.mcplibrary.io) runs the same checks from this code. That's what comments mean by "the website".
 
 ## Release a version
 
-For maintainers: set the new number as `VERSION` in `action.yml`, then push the tag `vX.Y.Z`. The rest happens by itself: GitHub, npm, PyPI, the container image and Homebrew.
+For maintainers: set the new number as `VERSION` in `action.yml`, then push the tag `vX.Y.Z`. The rest happens by itself: GitHub, npm, PyPI, the container image and Homebrew. When all of it is online, move the tag `v1`, which people use in their workflows.
