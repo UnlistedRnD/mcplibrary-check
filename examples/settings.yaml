@@ -1,0 +1,26 @@
+targets: [claude, chatgpt]
+fail_on: required
+
+ignore:
+  - check: tool_count
+    reason: the tools are in groups that people switch on
+
+env: # for a local server, besides your own environment
+  DATABASE_URL: ${TEST_DATABASE_URL}
+
+logins: [reader] # the token comes from MCPLIBRARY_TOKEN_READER
+
+# These calls are really made. Use data that may be lost.
+tests:
+  - call: get_order
+    with: { id: "A-1042" }
+    expect: { contains: "A-1042", under_ms: 2000, under_tokens: 10000 }
+  - call: get_order
+    name: an unknown order gives a helpful error
+    with: { id: "does-not-exist" }
+    expect: { error: true, contains: "list_orders" }
+  - call: cancel_order
+    name: a reader may not cancel
+    login: reader
+    with: { id: "A-1042" }
+    expect: { error: true }

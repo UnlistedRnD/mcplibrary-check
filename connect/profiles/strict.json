@@ -1,0 +1,8 @@
+{
+  "name": "strict",
+  "title": "The bare standard",
+  "read": "2026-12-23",
+  "source": "https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization/index",
+  "redirects": ["http://127.0.0.1:3118/callback"],
+  "scopes": "none"
+}

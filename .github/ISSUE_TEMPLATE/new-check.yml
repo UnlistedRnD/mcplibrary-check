@@ -1,0 +1,18 @@
+name: A new check
+description: Something that directories refuse or that breaks for users, and that we do not see
+title: "New check: "
+labels: [new check]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong?
+      description: What does the person see, in which assistant? The exact error text helps most.
+    validations: { required: true }
+  - type: input
+    id: source
+    attributes: { label: Where is it published?, description: "The address of the page. Without one the check can only be advice." }
+  - type: textarea
+    id: examples
+    attributes: { label: One example that is wrong and one that is right }
+    validations: { required: true }

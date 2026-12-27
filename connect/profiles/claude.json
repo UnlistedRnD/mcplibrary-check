@@ -1,0 +1,11 @@
+{
+  "name": "claude",
+  "title": "Claude",
+  "read": "2026-12-23",
+  "source": "https://claude.com/docs/connectors/building/authentication",
+  "redirects": ["https://claude.ai/api/mcp/auth_callback"],
+  "scopes": "challenge",
+  "offline_access": true,
+  "seconds": 10,
+  "renewal_seconds": 30
+}

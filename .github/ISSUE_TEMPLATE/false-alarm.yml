@@ -1,0 +1,26 @@
+name: False alarm
+description: The program says that something is wrong, but it is right
+title: "False alarm: "
+labels: [false alarm]
+body:
+  - type: input
+    id: check
+    attributes: { label: Name of the check, placeholder: tool_title }
+    validations: { required: true }
+  - type: textarea
+    id: finding
+    attributes:
+      label: The finding
+      description: Copy it from the output, with the lines below it. Take out names and addresses that nobody should see.
+      render: text
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it wrong?
+      description: Best with the definition of the tool, or the page of a directory that says something else.
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version, description: "What mcplibrary version prints" }
+    validations: { required: true }

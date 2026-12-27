@@ -1,0 +1,6 @@
+# Made-up keys in the tests of the search for keys.
+[extend]
+useDefault = true
+
+[[allowlists]]
+paths = ['''(^|/)(check|hostile)_test\.go$''']

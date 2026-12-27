@@ -1,0 +1,9 @@
+{
+  "name": "chatgpt",
+  "title": "ChatGPT",
+  "read": "2026-12-23",
+  "source": "https://developers.openai.com/plugins/build/auth",
+  "redirects": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+  "client_document": "https://chatgpt.com/oauth/client.json",
+  "scopes": "all"
+}

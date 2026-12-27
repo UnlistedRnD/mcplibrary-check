@@ -1,0 +1,20 @@
+name: MCP
+on:
+  pull_request:
+  push: { branches: [main] }
+permissions: { contents: read, pull-requests: write }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 } # to compare with the main branch
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npm ci
+      - uses: UnlistedRnD/mcplibrary-check@v1 # better: the hash of a version
+        with:
+          run: npx tsx src/index.ts # the command that starts your server
+          # url: https://mcp.example.com/mcp  # instead of run, for a remote server
+          # directory: packages/server        # if the server is not at the top
+          # fail-on: breaking                 # required, breaking, advice or never

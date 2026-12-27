@@ -1,0 +1,62 @@
+name: MCP Library Check
+description: "Tests an MCP server on every change: can people connect, would the directories take it, did something break"
+author: MCP Library
+branding: { icon: check-circle, color: blue }
+inputs:
+  run:
+    description: "The command that starts your local server, for example: npx tsx src/index.ts"
+  url:
+    description: The address of your remote server. Without run and url the server is found in the project files
+  directory:
+    description: The folder of the server inside of the repository
+  fail-on:
+    description: What stops the build. required, breaking, advice or never
+  send:
+    description: "Variables of the environment that may go to the server, for example MCPLIBRARY_TOKEN, TEST_USER"
+  publish:
+    description: "true sends the tool list of a release to your listing on mcplibrary.io. Needs the permission id-token: write"
+    default: "false"
+  token:
+    description: Writes the comment in the pull request
+    default: ${{ github.token }}
+outputs:
+  sarif:
+    description: The file with the findings for code scanning
+    value: ${{ steps.check.outputs.sarif }}
+  json:
+    description: The file with the whole result
+    value: ${{ steps.check.outputs.json }}
+runs:
+  using: composite
+  steps:
+    # The release workflow signs what it builds. A file that it did not build is refused.
+    - shell: bash
+      env:
+        VERSION: 1.0.0
+        GH_TOKEN: ${{ inputs.token }}
+        SYSTEM: ${{ runner.os }}_${{ runner.arch }}
+      run: |
+        set -euo pipefail
+        case "$SYSTEM" in
+          Linux_X64) name=linux_amd64 ;; Linux_ARM64) name=linux_arm64 ;;
+          macOS_X64) name=darwin_amd64 ;; macOS_ARM64) name=darwin_arm64 ;;
+          Windows_X64) name=windows_amd64 ;; Windows_ARM64) name=windows_arm64 ;;
+          *) echo "There is no program for $SYSTEM"; exit 2 ;;
+        esac
+        to="$RUNNER_TEMP/mcplibrary-check"
+        mkdir -p "$to"
+        cd "$to"
+        curl -fsSL --proto '=https' --retry 3 -o check.tar.gz "https://github.com/UnlistedRnD/mcplibrary-check/releases/download/v$VERSION/mcplibrary_$name.tar.gz"
+        gh attestation verify check.tar.gz --repo UnlistedRnD/mcplibrary-check --signer-workflow UnlistedRnD/mcplibrary-check/.github/workflows/release.yml --source-ref "refs/tags/v$VERSION"
+        tar -xzf check.tar.gz
+    - id: check
+      shell: bash
+      env:
+        INPUT_RUN: ${{ inputs.run }}
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_DIRECTORY: ${{ inputs.directory }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_SEND: ${{ inputs.send }}
+        INPUT_PUBLISH: ${{ inputs.publish }}
+        INPUT_TOKEN: ${{ inputs.token }}
+      run: '"$RUNNER_TEMP/mcplibrary-check/mcplibrary" action'

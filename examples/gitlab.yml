@@ -1,0 +1,10 @@
+mcp:
+  image: node:24
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  script:
+    - npm ci
+    - npx --yes mcplibrary check --yes --format junit -- npx tsx src/index.ts > mcp.xml # the command that starts your server
+  artifacts:
+    when: always
+    reports: { junit: mcp.xml }

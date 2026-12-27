@@ -1,0 +1,12 @@
+{
+  "name": "claude-code",
+  "title": "Claude Code",
+  "read": "2026-12-23",
+  "source": "https://code.claude.com/docs/en/mcp",
+  "redirects": ["http://localhost:3118/callback"],
+  "client_document": "https://claude.ai/oauth/claude-code-client-metadata",
+  "scopes": "challenge",
+  "offline_access": true,
+  "seconds": 10,
+  "renewal_seconds": 30
+}
