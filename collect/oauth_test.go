@@ -1,11 +1,16 @@
 package collect
 
 import (
+	"bytes"
+	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	check "github.com/UnlistedRnD/mcplibrary-check"
 )
@@ -105,6 +110,54 @@ func TestSignInLater(t *testing.T) {
 	expect(t, r, "speaks_mcp", check.Pass, "")
 	expect(t, r, "auth_401", check.NotTested, "sign_in_later")
 	expect(t, r, "pkce", check.Pass, "")
+}
+
+// TestOnlyTheNewGreetingIsRefused covers a server that does not know the method without a handshake and asks for a sign-in there, but shows its list to older clients.
+func TestOnlyTheNewGreetingIsRefused(t *testing.T) {
+	w := newWorld(t)
+	signedServer(w, 401, pointer, goodResource, goodIssuer)
+	refuses, open := w.hosts["mcp.lens.dev"], streamable(newServer(t, legacyVersion), true, false)
+	w.hosts["mcp.lens.dev"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/mcp" || r.Header.Get("Mcp-Method") != "" {
+			refuses.ServeHTTP(rw, r)
+			return
+		}
+		open.ServeHTTP(rw, r)
+	})
+	r := w.run(Input{Endpoint: endpoint})
+	expect(t, r, "speaks_mcp", check.Pass, "")
+	expect(t, r, "auth_401", check.NotTested, "sign_in_later")
+	expect(t, r, "list_before_sign_in", check.Pass, "")
+	if len(r.Facts.Tools) != 3 {
+		t.Errorf("%d tools were read", len(r.Facts.Tools))
+	}
+
+	// The list is refused in words that say nothing about a sign-in.
+	open = raw(map[string]string{"initialize": hello})
+	r = w.run(Input{Endpoint: endpoint})
+	expect(t, r, "auth_401", check.Pass, "")
+	expect(t, r, "list_before_sign_in", check.Improve, "list_closed")
+}
+
+// TestPromptsBehindASignIn covers a server that shows its tools to everybody and its prompts to nobody.
+func TestPromptsBehindASignIn(t *testing.T) {
+	w := newWorld(t)
+	s := newServer(t)
+	s.AddPrompt(&mcp.Prompt{Name: "slow_queries"}, func(context.Context, *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+		return &mcp.GetPromptResult{}, nil
+	})
+	open := streamable(s, true, false)
+	w.hosts["mcp.lens.dev"] = http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if bytes.Contains(body, []byte(`"prompts/list"`)) {
+			rw.Header().Set("WWW-Authenticate", "Bearer")
+			rw.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		open.ServeHTTP(rw, r)
+	})
+	expect(t, w.run(Input{Endpoint: endpoint}), "list_before_sign_in", check.Improve, "prompts_closed")
 }
 
 // TestOtherEndpointWithSignIn covers an open server on a host whose metadata at the root belongs to another endpoint.

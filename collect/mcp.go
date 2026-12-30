@@ -112,6 +112,8 @@ type session struct {
 	// token is the sign-in of a person, pipe the local server instead of an endpoint.
 	token string
 	pipe  *pipe
+	// refusal is the answer of a server that asked for a sign-in at first, before the older greeting worked.
+	refusal *reply
 	// wrong is the first thing that other clients would refuse.
 	wrong string
 }
@@ -259,8 +261,13 @@ func (s *session) open(ctx context.Context) (info, reply, error) {
 	}
 	var known []string
 	if err == nil {
-		if r.refused() || firewall(r) != "" {
+		if firewall(r) != "" {
 			return info{}, r, nil
+		}
+		// Some servers ask for a sign-in only because they do not know this method, and show their list to older clients.
+		if r.refused() {
+			first := r
+			s.refusal = &first
 		}
 		known = supported(r)
 		if r.ok() && (slices.Contains(known, modernVersion) || len(known) > 0 && !slices.ContainsFunc(known, legacy)) {
@@ -269,6 +276,10 @@ func (s *session) open(ctx context.Context) (info, reply, error) {
 	}
 	s.modern, s.version = false, legacyVersion
 	r, err = s.call(ctx, initialize, nil)
+	if s.refusal != nil && (err != nil || !r.ok()) {
+		s.modern, s.version = true, modernVersion
+		return info{}, *s.refusal, nil
+	}
 	if err != nil {
 		return info{}, r, err
 	}
@@ -429,27 +440,31 @@ func (s *session) list(ctx context.Context) (tools []check.Tool, more bool, last
 }
 
 // promptList reads the first pages of the prompts. A server without them, or with a broken list, has none.
-func (s *session) promptList(ctx context.Context) (out []check.Prompt) {
+// closed says that the server asks for a sign-in first.
+func (s *session) promptList(ctx context.Context) (out []check.Prompt, closed bool) {
 	params, size := map[string]any{}, 0
 	for range s.c.pages {
 		r, err := s.call(ctx, listPrompts, params)
 		if size += len(r.result); size > check.MaxToolBytes {
-			return out
+			return out, false
 		}
 		var page struct {
 			Prompts []check.Prompt `json:"prompts"`
 			Cursor  string         `json:"nextCursor"`
 		}
+		if err == nil && r.refused() {
+			return out, true
+		}
 		if err != nil || !r.ok() || check.Unmarshal(r.result, &page) != nil {
-			return out
+			return out, false
 		}
 		out = append(out, page.Prompts...)
 		if page.Cursor == "" || page.Cursor == params["cursor"] || len(out) > check.MaxTools {
-			return out[:min(len(out), check.MaxTools)]
+			return out[:min(len(out), check.MaxTools)], false
 		}
 		params = map[string]any{"cursor": page.Cursor}
 	}
-	return out
+	return out, false
 }
 
 // close ends the session at the server, as a polite client does.

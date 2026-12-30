@@ -1,6 +1,11 @@
 package rules
 
 var signIn = []Rule{
+	{Code: "list_before_sign_in", Group: SignIn, Quality: Advice,
+		Sources: []Source{ClaudeLater},
+		Passes:  "The lists of tools and prompts are shown before the sign-in",
+		Why:     "People, assistants and libraries then see what the server can do before they give it access. The lists hold no data of anybody.",
+		Fix:     "Answer initialize, server/discover, tools/list and prompts/list without a token, and ask for the sign-in at the first call of a tool."},
 	{Code: "auth_401", Group: SignIn, Claude: Required, ChatGPT: Advice, Quality: Advice,
 		Sources: []Source{ClaudeSignIn, OpenAISignIn, SpecDiscovery},
 		Passes:  "Without a sign-in the server answers 401 and names its metadata in WWW-Authenticate",

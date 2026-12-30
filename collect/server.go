@@ -60,7 +60,11 @@ func (a *audit) server(ctx context.Context) {
 	s.Status, s.Firewall, s.OldTransport = r.status, firewall(r), main.old != nil
 	a.about(i)
 	r = a.list(ctx, main, i, r, start)
+	if !s.Listed && main.refusal != nil {
+		r = *main.refusal
+	}
 	refused := !s.Listed && (r.refused() || r.status == http.StatusForbidden && s.Firewall == "" && a.publishes(ctx))
+	s.Closed = refused
 	first := r // the sign-in is judged by what a client without one gets
 	if refused && a.opts.AccessToken != "" {
 		signed := &session{c: a.c, endpoint: f.Endpoint, name: ourName, token: a.opts.AccessToken}
@@ -112,8 +116,12 @@ func (a *audit) list(ctx context.Context, main *session, i info, r reply, start 
 	if s.Listed {
 		s.Wrong, s.Undeclared = main.wrong, !i.tools && len(f.Tools) > 0
 	}
-	if s.Listed && a.opts.Prompts && i.prompts {
-		f.Prompts = main.promptList(ctx)
+	if s.Listed && i.prompts {
+		prompts, closed := main.promptList(ctx)
+		if a.opts.Prompts {
+			f.Prompts = prompts
+		}
+		s.PromptsClosed = closed && main.token == ""
 	}
 	return r
 }

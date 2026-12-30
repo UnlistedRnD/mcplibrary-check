@@ -97,7 +97,7 @@ func (c *Conn) Lists(ctx context.Context) (tools []check.Tool, prompts []check.P
 		return nil, nil, told{"the tool list was not read to its end", ErrTooLarge}
 	}
 	if c.info.prompts {
-		prompts = c.s.promptList(ctx)
+		prompts, _ = c.s.promptList(ctx)
 		if err := ctx.Err(); err != nil {
 			return nil, nil, told{problem(err), err}
 		}

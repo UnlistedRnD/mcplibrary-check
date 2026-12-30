@@ -156,8 +156,8 @@ func (w *world) runWith(in Input, opts Options) Report {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	if len(streamed) != 72 || len(r.Findings) != 72 {
-		w.t.Errorf("%d findings streamed, %d returned, want 72", len(streamed), len(r.Findings))
+	if len(streamed) != 73 || len(r.Findings) != 73 {
+		w.t.Errorf("%d findings streamed, %d returned, want 73", len(streamed), len(r.Findings))
 	}
 	return r
 }

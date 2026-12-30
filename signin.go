@@ -11,6 +11,7 @@ import (
 )
 
 var signInChecks = []entry{
+	{"list_before_sign_in", ServerPart, listBeforeSignIn},
 	{"auth_401", ServerPart, auth401},
 	{"resource_exact", ServerPart, whenAsked(resourceExact)},
 	{"auth_server", ServerPart, whenAsked(authServer)},
@@ -47,6 +48,20 @@ func (f *Facts) signIn() string {
 		return "no_sign_in"
 	}
 	return f.unlisted()
+}
+
+func listBeforeSignIn(f *Facts) outcome {
+	switch {
+	case f.remote() != "":
+		return skip(f.remote())
+	case f.Server.Closed:
+		return fail("list_closed")
+	case f.Server.PromptsClosed:
+		return fail("prompts_closed")
+	case !f.Server.Listed:
+		return skip(f.unlisted())
+	}
+	return pass()
 }
 
 func auth401(f *Facts) outcome {

@@ -58,6 +58,8 @@ type Server struct {
 	// Failed says that the handshake got an error of the protocol, such as a database that is not there.
 	Failed bool
 	Listed bool
+	// Closed says that the server asked for a sign-in before it listed its tools, PromptsClosed that it did so for its prompts alone.
+	Closed, PromptsClosed bool
 	// ListReason says why the tool list could not be read to its end, although that is no fault of the server.
 	ListReason string
 	// Problem is what went wrong while speaking MCP, as plain text.

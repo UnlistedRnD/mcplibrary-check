@@ -36,6 +36,7 @@ var (
 	ClaudeCriteria   = Source{"https://claude.com/docs/connectors/building/review-criteria", Date}
 	ClaudeSubmission = Source{"https://claude.com/docs/connectors/building/submission", Date}
 	ClaudeSignIn     = Source{"https://claude.com/docs/connectors/building/authentication", Date}
+	ClaudeLater      = Source{"https://claude.com/docs/connectors/building/lazy-authentication", Date}
 	ClaudePolicy     = Source{"https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy", Date}
 	ClaudeBuilding   = Source{"https://claude.com/docs/connectors/building/index", Date}
 	ClaudeTesting    = Source{"https://claude.com/docs/connectors/building/testing", Date}

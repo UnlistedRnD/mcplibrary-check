@@ -24,6 +24,8 @@ var Problems = map[string]string{
 	"other_domain":        "The endpoint is on another domain than the website.",
 
 	"wrong_status":                "The server refuses the request, but not with the status 401.",
+	"list_closed":                 "The server asks for a sign-in before it shows its tools.",
+	"prompts_closed":              "The server shows its tools, but asks for a sign-in before it shows its prompts.",
 	"no_header":                   "The 401 comes without the header WWW-Authenticate, and there is no metadata at the well-known address.",
 	"header_without_pointer":      "The header WWW-Authenticate does not name the resource metadata.",
 	"metadata_missing":            "The resource metadata cannot be found.",

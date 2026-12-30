@@ -157,6 +157,8 @@ func faults(t testing.TB) []example {
 		{"speed", "slow", Improve, func(f *Facts) { f.Server.Took = 3 * time.Second }},
 		{"same_domain", "other_domain", Look, endpoint("https://lens.workers.dev/mcp")},
 
+		{"list_before_sign_in", "list_closed", Improve, func(f *Facts) { f.Server.Closed = true }},
+		{"list_before_sign_in", "prompts_closed", Improve, func(f *Facts) { f.Server.PromptsClosed = true }},
 		{"auth_401", "wrong_status", Fix, func(f *Facts) { f.Auth.Status = 403 }},
 		{"auth_401", "no_header", Fix, func(f *Facts) { f.Auth = Auth{Asked: true, Status: 401} }},
 		{"auth_401", "header_without_pointer", Improve, func(f *Facts) { f.Auth.Pointer, f.Auth.Header = "", "Bearer" }},
@@ -343,8 +345,8 @@ func of(findings []Finding, code string) Finding {
 
 func TestEveryCheckPasses(t *testing.T) {
 	findings := Evaluate(good(t))
-	if len(findings) != 72 || len(rules.All) != 72 {
-		t.Fatalf("%d findings for %d rules, want 72", len(findings), len(rules.All))
+	if len(findings) != 73 || len(rules.All) != 73 {
+		t.Fatalf("%d findings for %d rules, want 73", len(findings), len(rules.All))
 	}
 	for i, f := range findings {
 		if f.Code != rules.All[i].Code {
